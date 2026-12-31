@@ -48,19 +48,15 @@ export class EmailController extends BaseController {
             // API key validation
             const apiKey = req.headers['x-api-key'];
             this.logger.info(`[${this.className}] API Key received: ${apiKey ? 'Yes' : 'No'}`);
-            this.logger.info(`[${this.className}] Expected API key: ${config.email.apiKey}`);
-            this.logger.info(`[${this.className}] API keys match: ${apiKey === config.email.apiKey}`);
             
             if (!apiKey || apiKey !== config.email.apiKey) {
-                this.logger.warn(`[${this.className}] Invalid API key: ${apiKey}`);
-                this.logger.warn(`[${this.className}] Expected API key: ${config.email.apiKey}`);
+                this.logger.warn(`[${this.className}] Invalid API key`);
                 return this.unauthorized(res, 'Invalid API key', 'INVALID_API_KEY');
             }
 
             // Get parameters from request body
             const { from, to, subject, text, html } = req.body;
             
-            this.logger.info(`[${this.className}] Request body:`, req.body);
             this.logger.info(`[${this.className}] Preparing to send email to: ${to}, subject: ${subject}`);
             
             // Required parameters validation
@@ -89,7 +85,6 @@ export class EmailController extends BaseController {
             };
             
             // Send email
-            this.logger.info(`[${this.className}] Sending email with options:`, JSON.stringify(options));
             
             const result = await this.emailService.sendEmail(options);
 

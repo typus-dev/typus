@@ -6,6 +6,7 @@
 
 import { container } from 'tsyringe';
 import * as crypto from 'crypto';
+import { isSecretKey } from '@typus-core/shared/security/secretKeys.js';
 
 // Critical variables that should NEVER be in database
 const CRITICAL_KEYS = [
@@ -20,19 +21,6 @@ const CRITICAL_KEYS = [
 ];
 
 /**
- * Patterns that identify secret keys (case-insensitive)
- */
-const SECRET_KEY_PATTERNS = [
-  /password$/i,
-  /secret$/i,
-  /api[_\-.]?key$/i,
-  /token$/i,
-  /access[_\-.]?key$/i,
-  /private[_\-.]?key$/i,
-  /credentials?$/i
-];
-
-/**
  * Placeholder for masked secret values (ASCII only to avoid encoding issues)
  */
 const MASKED_VALUE = '********';
@@ -42,13 +30,6 @@ function isCritical(key: string): boolean {
   return CRITICAL_KEYS.some(criticalKey =>
     normalizedKey === criticalKey.toLowerCase()
   );
-}
-
-/**
- * Check if config key should be encrypted
- */
-function shouldEncrypt(key: string): boolean {
-  return SECRET_KEY_PATTERNS.some(pattern => pattern.test(key));
 }
 
 /**
@@ -76,7 +57,7 @@ function maskSecretValue(value: string): string {
 /**
  * Encrypt value using AES-256-GCM
  */
-function encryptValue(value: string): string {
+export function encryptValue(value: string): string {
   if (!process.env.APP_SECRET) {
     throw new Error('APP_SECRET not configured');
   }
@@ -151,7 +132,7 @@ export async function beforeCreateSystemConfigHandler(data: any) {
 
   // Auto-encrypt sensitive values
   if (data.value !== undefined && data.key) {
-    if (shouldEncrypt(data.key)) {
+    if (isSecretKey(data.key)) {
       // Encrypt the value
       data.value = encryptValue(String(data.value));
       data.isEncrypted = true;
@@ -209,7 +190,7 @@ export async function beforeUpdateSystemConfigHandler(data: any, context: any) {
       const key = record.key;
 
       // Check if this is a secret field
-      if (shouldEncrypt(key)) {
+      if (isSecretKey(key)) {
         // If value is masked, don't update it (user didn't change the secret)
         if (isMaskedValue(String(data.value))) {
           global.logger?.info(`[SystemConfig_beforeUpdate] Ignoring masked value for ${key} - not updating secret`);
@@ -246,7 +227,7 @@ export async function beforeUpdateSystemConfigHandler(data: any, context: any) {
  * Logging after creation and cache invalidation
  */
 export async function afterCreateSystemConfigHandler(data: any) {
-  global.logger?.info(`[SystemConfig] Created: ${data.key} = ${JSON.stringify(data.value)}`);
+  global.logger?.info(`[SystemConfig] Created: ${data.key}`);
 
   // Clear ConfigService cache
   try {
@@ -258,6 +239,7 @@ export async function afterCreateSystemConfigHandler(data: any) {
     global.logger?.warn('[SystemConfig] Could not clear ConfigService cache:', error);
   }
 
+  processConfigRecord(data); // the answer goes to the client, a secret is masked in it as on reading
   return data;
 }
 
@@ -278,6 +260,7 @@ export async function afterUpdateSystemConfigHandler(data: any) {
     global.logger?.warn('[SystemConfig] Could not clear ConfigService cache:', error);
   }
 
+  processConfigRecord(data); // the answer goes to the client, a secret is masked in it as on reading
   return data;
 }
 
@@ -298,6 +281,7 @@ export async function afterDeleteSystemConfigHandler(data: any) {
     global.logger?.warn('[SystemConfig] Could not clear ConfigService cache:', error);
   }
 
+  processConfigRecord(data); // the answer goes to the client, a secret is masked in it as on reading
   return data;
 }
 
@@ -319,7 +303,7 @@ function processConfigRecord(record: any): void {
   }
 
   // Step 2: Mask secret values (never send real secrets to client)
-  if (shouldEncrypt(record.key) && record.value) {
+  if (isSecretKey(record.key) && record.value) {
     record.value = maskSecretValue(record.value);
     record.isMasked = true; // Flag for client to know value is masked
     global.logger?.debug(`[SystemConfig_afterRead] Masked secret value for ${record.key}`);
@@ -380,7 +364,7 @@ export async function beforeCreateConfigPublicHandler(data: any) {
 
   // Auto-encrypt sensitive values
   if (data.value !== undefined && data.key) {
-    if (shouldEncrypt(data.key)) {
+    if (isSecretKey(data.key)) {
       // Encrypt the value
       data.value = encryptValue(String(data.value));
       data.isEncrypted = true;
@@ -430,11 +414,11 @@ export async function beforeUpdateConfigPublicHandler(data: any, context: any) {
 
       global.logger?.info('[ConfigPublic_beforeUpdate] Found record', {
         key,
-        shouldEncrypt: shouldEncrypt(key)
+        shouldEncrypt: isSecretKey(key)
       });
 
       // Check if value should be encrypted
-      if (shouldEncrypt(key)) {
+      if (isSecretKey(key)) {
         // Encrypt the value
         data.value = encryptValue(String(data.value));
         data.isEncrypted = true;

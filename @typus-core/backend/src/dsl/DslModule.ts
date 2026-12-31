@@ -557,10 +557,10 @@ export class DslModule extends BaseModule<DslController, DslService> { // Add ge
         ], this.controller.handleOperation.bind(this.controller));
 
         // Endpoint for getting model metadata
-        this.router.get('/metadata/:modelName', [this.auth()], this.controller.getModelMetadata.bind(this.controller));
+        this.router.get('/metadata/:modelName', [this.auth(), this.roles(['admin'])], this.controller.getModelMetadata.bind(this.controller));
 
         // Endpoint for getting registry
-        this.router.get('/registry', [this.auth()], this.controller.getRegistry.bind(this.controller));
+        this.router.get('/registry', [this.auth(), this.roles(['admin'])], this.controller.getRegistry.bind(this.controller));
 
         // Module-specific endpoints
         this.setupModuleRoutes();

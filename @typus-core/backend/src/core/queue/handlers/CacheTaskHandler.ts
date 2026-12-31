@@ -5,7 +5,6 @@ import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import axios from 'axios';
-import extract from 'extract-zip';
 import {
   validateCachePath,
   sanitizePath
@@ -14,8 +13,7 @@ import {
   streamBase64ToFile,
   checkDiskSpace,
   getBase64Size,
-  validateZipSafety,
-  getDirectorySize
+  extractZip
 } from '@/core/utils/StreamingZipHandler';
 import { executeWithRetry } from '@/core/utils/RetryHandler';
 import {
@@ -350,24 +348,9 @@ export class CacheTaskHandler extends BaseTaskHandler {
 
       // Step 5: Extract ZIP
       const extractDir = path.join(tempDir, 'extracted');
-      await extract(tempZipPath, { dir: extractDir });
+      await extractZip(tempZipPath, extractDir);
 
       this.logger.debug('[CacheTaskHandler] ZIP extracted', { extractDir });
-
-      // Step 5.5: ZIP Bomb Protection - Validate extraction size
-      const extractedSize = await getDirectorySize(extractDir);
-      const compressedSize = (await fs.stat(tempZipPath)).size;
-
-      try {
-        validateZipSafety(compressedSize, extractedSize);
-      } catch (error) {
-        this.logger.error('[CacheTaskHandler] ZIP bomb detected!', {
-          compressedSize,
-          extractedSize,
-          compressionRatio: (extractedSize / compressedSize).toFixed(2)
-        });
-        throw error;
-      }
 
       // Step 6: Cache Validity Check - Validate index.html exists and is valid
       const indexHtmlPath = path.join(extractDir, 'index.html');

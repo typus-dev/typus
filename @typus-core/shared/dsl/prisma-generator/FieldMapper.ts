@@ -119,12 +119,28 @@ export class FieldMapper {
       case 'string':
       case 'email':
       case 'url': {
-        // Check for maxLength validation
-        const maxLength = field.validation?.find(v => v.type === 'maxLength')?.value;
-        if (maxLength) {
-          return `@db.VarChar(${maxLength})`;
+        // WIDTH CAN BE SAID TWO WAYS, and until 2026-09-05 only one of them worked.
+        //
+        // `validation: [{ type: 'maxLength', value: n }]` was read; a plain `length: n` on the field
+        // was ignored, silently, and the column came out VarChar(255). Six fields in this tree were
+        // in that state -- three of them asking for 32, 100 and 200 -- and the cheat sheet taught the
+        // spelling that does nothing. Both are now read, because a declaration the generator does not
+        // understand must never be quietly dropped.
+        //
+        // Saying both and disagreeing is refused rather than resolved: there is no right answer to
+        // "120 or 200?", and picking one silently is how this class of defect starts.
+        const fromValidation = field.validation?.find(v => v.type === 'maxLength')?.value;
+        const fromField = (field as any).length;
+
+        if (fromValidation !== undefined && fromField !== undefined && Number(fromValidation) !== Number(fromField)) {
+          throw new Error(
+            `Field '${name}' declares two different widths: length: ${fromField} and ` +
+            `validation maxLength: ${fromValidation}. Say it once.`
+          );
         }
-        return '@db.VarChar(255)';
+
+        const width = fromValidation ?? fromField;
+        return width ? `@db.VarChar(${width})` : '@db.VarChar(255)';
       }
       case 'text':
         return '@db.Text';

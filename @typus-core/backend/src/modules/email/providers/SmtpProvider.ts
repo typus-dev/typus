@@ -1,8 +1,9 @@
 import { injectable, inject } from 'tsyringe';
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { BaseEmailProvider } from './BaseEmailProvider.js';
 import { EmailOptions } from '../services/EmailService.js';
 import { ConfigService } from '../../system/services/ConfigService.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Universal SMTP Email Provider
@@ -10,7 +11,7 @@ import { ConfigService } from '../../system/services/ConfigService.js';
  */
 @injectable()
 export class SmtpProvider extends BaseEmailProvider {
-    private transporter: nodemailer.Transporter | null = null;
+    private transporter: Transporter | null = null;
 
     constructor(
         @inject(ConfigService) private configService: ConfigService
@@ -200,7 +201,7 @@ export class SmtpProvider extends BaseEmailProvider {
             try {
                 return JSON.stringify(content);
             } catch (e) {
-                this.logger.warn(`[${this.getName()}] Failed to stringify content`, { error: e.message });
+                this.logger.warn(`[${this.getName()}] Failed to stringify content`, { error: errorMessage(e) });
             }
         }
         

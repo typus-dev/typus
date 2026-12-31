@@ -100,6 +100,8 @@ Each operation carries one of four visibilities, checked on every call:
 | `admin` | a caller whose `roles` array contains `admin` |
 | `hidden` | nobody through the normal path |
 
+An operation that declares no visibility is `admin`.
+
 The admin check here is written correctly against the array, unlike the ownership check in
 chapter 9. Worth noting because it means the two layers can disagree about whether the same
 caller is an admin.
@@ -114,8 +116,8 @@ GET  /api/sml/resolve     resolve a path
 POST /api/sml/execute     run one
 ```
 
-The four discovery endpoints are open by design: an agent must be able to find out what it can
-do before it authenticates. Execution is gated by the operation's visibility.
+All five answer to an administrator only. Code inside the process calls the registry directly and
+is gated by the operation's visibility.
 
 ## Adding your own
 

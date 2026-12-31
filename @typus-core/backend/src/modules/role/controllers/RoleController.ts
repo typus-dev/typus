@@ -43,12 +43,10 @@ export class RoleController extends BaseController {
         const roleData = validated.body || validated; // EN: Use body if present
         const result = await this.roleService.createRole(roleData);
 
-        // Override status code for creation
-        if (result.data) {
-            return this.success(res, result.data, 201);
-        }
-
-        return result;
+        // createRole answers with the created row itself, not with a { data } envelope, so
+        // `result.data` was always undefined and this branch never ran: creating a role has been
+        // answering 200 where it meant 201.
+        return this.success(res, result, 201);
     }
 
     /**

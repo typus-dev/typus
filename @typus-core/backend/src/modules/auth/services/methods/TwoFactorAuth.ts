@@ -10,6 +10,7 @@ import { EmailService } from '../../../email/services/EmailService.js';
 import { TokenService } from '../TokenService.js';
 import { TWO_FACTOR_METHODS, TWO_FACTOR_MESSAGES, TOKEN_EXPIRATION, AUTH_ERRORS, AUTH_SUCCESS } from '../../constants.js';
 import { parseAbilityRules } from '@/core/security/abilityRules.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Two-factor authentication method
@@ -284,7 +285,8 @@ export class TwoFactorAuth extends BaseService implements IAuthMethod {
    */
   async generateEmailCode(userId: number): Promise<AuthResponse> {
     this.logger.info('[TwoFactorAuth] Generating email verification code', { userId });
-    return await this.emailStrategy(userId, null, { generate: true });
+    // The second argument is the code being verified; generating one has none.
+    return await this.emailStrategy(userId, undefined, { generate: true });
   }
 
   /**
@@ -462,7 +464,7 @@ export class TwoFactorAuth extends BaseService implements IAuthMethod {
       } catch (error) {
         this.logger.error('[TwoFactorAuth] Failed to send verification code email', { 
           userId, 
-          error: error.message 
+          error: errorMessage(error) 
         });
         
         // Clean up the temporary code since email failed
@@ -491,7 +493,7 @@ export class TwoFactorAuth extends BaseService implements IAuthMethod {
     if (token) {
       if (isSetup) {
         // Setup flow - validate temporary secret
-        if (!user.twoFactorTempSecret || user.twoFactorTempMethod.toLowerCase() !== TWO_FACTOR_METHODS.EMAIL) {
+        if (!user.twoFactorTempSecret || user.twoFactorTempMethod?.toLowerCase() !== TWO_FACTOR_METHODS.EMAIL) {
           throw new BadRequestError('No pending email verification');
         }
         

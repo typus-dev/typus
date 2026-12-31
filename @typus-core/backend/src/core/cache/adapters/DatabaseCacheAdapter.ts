@@ -1,5 +1,6 @@
 import { BaseService } from '@/core/base/BaseService';
 import type { ICacheAdapter, CacheSetOptions, CacheEntry } from '../interfaces';
+import { errorInfo } from '@/core/base/errorInfo.js';
 
 /**
  * Database Cache Adapter
@@ -78,7 +79,7 @@ export class DatabaseCacheAdapter extends BaseService implements ICacheAdapter {
       return !!result;
     } catch (error) {
       // Key doesn't exist
-      if (error.code === 'P2025') {
+      if (errorInfo(error).code === 'P2025') {
         return false;
       }
       this.logger.error(`Failed to delete cache key "${key}":`, error);

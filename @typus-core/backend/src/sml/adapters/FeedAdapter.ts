@@ -57,7 +57,9 @@ export async function registerFeedOperations(): Promise<void> {
       // Combine and sort by date
       const activities = [
         ...recentTasks.map(t => ({ type: 'task', ...t })),
-        ...recentCompass.map(c => ({ type: 'compass', ...c })),
+        // The spread came AFTER the literal, so a row carrying its own `type` silently
+        // overwrote the 'compass' label this line exists to attach.
+        ...recentCompass.map(c => ({ ...c, type: 'compass' })),
         ...recentContacts.map(c => ({ type: 'contact', ...c }))
       ].sort((a, b) => new Date(b.updatedAt!).getTime() - new Date(a.updatedAt!).getTime())
        .slice(0, limit);
@@ -102,8 +104,14 @@ export async function registerFeedOperations(): Promise<void> {
           id: true,
           action: true,
           entityType: true,
-          entityId: true,
-          metadata: true,
+          // `entityId` is not a column on ProjectActivity - it carries projectId and taskId -
+          // and a select naming an unknown field is refused, so this read threw every time.
+          projectId: true,
+          taskId: true,
+          // `metadata` is not on ProjectActivity either; what it records about a change is the
+          // field that changed and its description.
+          field: true,
+          description: true,
           createdAt: true,
           userId: true
         }
@@ -169,7 +177,7 @@ export async function registerFeedOperations(): Promise<void> {
 
       const activities = [
         ...myTasks.map(t => ({ type: 'task', ...t })),
-        ...myCompass.map(c => ({ type: 'compass', ...c }))
+        ...myCompass.map(c => ({ ...c, type: 'compass' }))
       ].sort((a, b) => new Date(b.updatedAt!).getTime() - new Date(a.updatedAt!).getTime())
        .slice(0, limit);
 

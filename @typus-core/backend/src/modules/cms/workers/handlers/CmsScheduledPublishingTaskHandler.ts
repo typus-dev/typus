@@ -5,6 +5,7 @@ import { inject } from 'tsyringe';
 import { DslService } from '@/dsl/services/DslService';
 import { QueueService } from '@/core/queue/QueueService';
 import { TASK_WORKER_USER } from '@/constants/system';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * CMS Scheduled Publishing Task Handler
@@ -162,19 +163,26 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
             itemId: item.id,
             title: item.title,
             status: 'error',
-            error: error.message,
+            error: errorMessage(error),
             publishAt: item.publishAt
           };
           results.push(errorResult);
 
           this.logger.error('[CmsScheduledPublishingHandler] Failed to publish CMS item', {
             itemId: item.id,
-            error: error.message
+            error: errorMessage(error)
           });
 
           // Send error notification if configured
           if (notifications.onError) {
-            await this.sendErrorNotification(item, error, notifications.onError, payload.queueName);
+            // The catch binds `unknown`; the notification wants an Error and this keeps the real
+            // one when there is one rather than flattening everything to a string.
+            await this.sendErrorNotification(
+              item,
+              error instanceof Error ? error : new Error(errorMessage(error)),
+              notifications.onError,
+              payload.queueName
+            );
           }
         }
       }
@@ -200,7 +208,7 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
 
     } catch (error) {
       this.logger.error('[CmsScheduledPublishingHandler] CMS scheduled publishing failed', {
-        error: error.message
+        error: errorMessage(error)
       });
       throw error;
     }
@@ -233,48 +241,46 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
         'read',
         null, // data
         filter,
-        null, // include
-        { limit: batchSize }, // pagination (NOTE: page missing, just limit)
+        undefined, // include
+        // page was missing here, and the DSL's pagination argument requires it. The call compiled
+        // because the parameter was untyped; what the DSL did with a half-filled page object was
+        // nobody's decision.
+        { page: 1, limit: batchSize }, // pagination
         TASK_WORKER_USER, // user
         undefined, // relationParams
         undefined, // module
         { publishAt: 'asc' } // orderBy
       );
 
-      const itemCount = Array.isArray(result)
-        ? result.length
-        : (Array.isArray(result?.data?.data)
-          ? result.data.data.length
-          : (Array.isArray(result?.data) ? result.data.length : 0));
+      // WHAT executeOperation ACTUALLY ANSWERS. Its return type says it plainly now that the DSL is
+      // typed: an error envelope, or { data }. This block used to probe four possible shapes and
+      // fall through to [] - so a refusal from the DSL, a changed response shape and an empty page
+      // were all indistinguishable from "nothing to publish". A scheduler that publishes nothing
+      // looks exactly like a scheduler with nothing to do, which is why this could have been broken
+      // for a long time without anyone hearing about it.
+      if ('error' in result && result.error) {
+        throw new Error(
+          `[CmsScheduledPublishingHandler] the DSL refused the scheduled-items query: ` +
+          `${result.error.code} ${result.error.message}`
+        );
+      }
+
+      // The DSL wraps a list read as { data: { data: [...], paginationMeta } }; a plain array is
+      // what it answers for shapes that carry no pagination. Both are the DSL's own vocabulary, so
+      // both are read, and anything else is an empty page rather than a guess.
+      const payload: any = (result as { data: any }).data;
+      const items: any[] = Array.isArray(payload?.data)
+        ? payload.data
+        : (Array.isArray(payload) ? payload : []);
 
       this.logger.info('[CmsScheduledPublishingHandler] DSL query result', {
-        resultType: typeof result,
-        isArray: Array.isArray(result),
-        hasData: !!result?.data,
-        dataType: typeof result?.data,
-        dataIsArray: Array.isArray(result?.data),
-        dataDataIsArray: Array.isArray(result?.data?.data),
-        resultKeys: result ? Object.keys(result) : [],
-        dataKeys: result?.data ? Object.keys(result.data) : [],
-        itemCount
+        itemCount: items.length
       });
 
-      // Handle different response formats
-      // DSL returns: { data: { data: [...], paginationMeta: {...} } }
-      if (Array.isArray(result)) {
-        return result;
-      }
-      if (result?.data?.data && Array.isArray(result.data.data)) {
-        return result.data.data;
-      }
-      if (result?.data && Array.isArray(result.data)) {
-        return result.data;
-      }
-      // If result is an object but not array, treat as empty
-      return [];
+      return items;
     } catch (error) {
       this.logger.error('[CmsScheduledPublishingHandler] Error finding scheduled items', {
-        error: error.message
+        error: errorMessage(error)
       });
       throw error;
     }
@@ -304,8 +310,8 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
           publishAt: null
         }, // data
         { id: item.id }, // filter
-        null, // include
-        null, // pagination
+        undefined, // include
+        undefined, // pagination
         TASK_WORKER_USER // user
       );
 
@@ -336,7 +342,7 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
 
       this.logger.error('[CmsScheduledPublishingHandler] Failed to publish CMS item via DSL', {
         itemId: item.id,
-        error: error.message,
+        error: errorMessage(error),
         duration: `${duration}ms`
       });
 
@@ -378,7 +384,7 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
     } catch (error) {
       this.logger.error('[CmsScheduledPublishingHandler] Failed to send publish notification', {
         itemId: item.id,
-        error: error.message
+        error: errorMessage(error)
       });
       // Don't throw - notification failure should not fail the publish task
     }
@@ -420,7 +426,7 @@ export class CmsScheduledPublishingTaskHandler extends BaseTaskHandler {
       this.logger.error('[CmsScheduledPublishingHandler] Failed to send error notification', {
         itemId: item.id,
         originalError: error.message,
-        notificationError: notificationError.message
+        notificationError: errorMessage(notificationError)
       });
       // Don't throw - notification failure should not fail the publish task
     }

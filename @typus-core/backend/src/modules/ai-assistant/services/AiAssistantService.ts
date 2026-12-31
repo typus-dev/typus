@@ -6,6 +6,7 @@ import { readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import type { SeoGenerationResponse, CmsItemData } from '../types';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -149,7 +150,8 @@ private async callOpenRouterApi(prompt: string): Promise<SeoGenerationResponse> 
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': process.env.SITE_URL,
+        // SITE_URL is not required at boot, and a header value must be a string.
+        'HTTP-Referer': process.env.SITE_URL ?? '',
         'X-Title': 'Typus CMS'
       },
       body: JSON.stringify(requestBody)
@@ -245,8 +247,8 @@ private async callOpenRouterApi(prompt: string): Promise<SeoGenerationResponse> 
       
     } catch (parseError) {
       this.logger.error(`[AiAssistantService] Failed to parse AI response:`, {
-        error: parseError.message,
-        stack: parseError.stack,
+        error: errorMessage(parseError),
+        stack: errorInfo(parseError).stack,
         rawText: generatedText,
         attemptedJsonText: jsonText || 'N/A'
       });
@@ -258,8 +260,8 @@ private async callOpenRouterApi(prompt: string): Promise<SeoGenerationResponse> 
     }
     
     this.logger.error(`[AiAssistantService] OpenRouter API call failed:`, {
-      error: error.message,
-      stack: error.stack
+      error: errorMessage(error),
+      stack: errorInfo(error).stack
     });
     throw new BadRequestError('Failed to generate SEO data');
   }

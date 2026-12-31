@@ -7,10 +7,15 @@
  */
 
 import { SML } from '@typus-core/shared/sml';
+import { isSecretKey } from '@typus-core/shared/security/secretKeys.js';
 import { Logger } from '../../core/logger/Logger.js';
+import { encryptValue } from '../../modules/system/dsl/system.hooks.dsl.js';
 
 const logger = new Logger();
 const OWNER = 'core:config';
+
+// By the name as well as by the mark: a secret written past the hooks lies in the table unencrypted.
+const isHidden = (c: { key: string; isEncrypted: boolean | null }) => Boolean(c.isEncrypted) || isSecretKey(c.key);
 
 // Categories that are safe for public/AI access
 const PUBLIC_CATEGORIES = ['ui', 'feature', 'site', 'seo', 'social_media'];
@@ -56,7 +61,7 @@ export async function registerConfigOperations(): Promise<void> {
       }
 
       // Don't return encrypted values
-      if (config.isEncrypted) {
+      if (isHidden(config)) {
         return { found: true, key: params.key, value: '[ENCRYPTED]' };
       }
 
@@ -114,7 +119,8 @@ export async function registerConfigOperations(): Promise<void> {
         }
       });
 
-      return { items: configs, total: configs.length };
+      const items = configs.filter(c => !isSecretKey(c.key));
+      return { items, total: items.length };
     },
     schema: {
       description: 'List public configuration values (feature flags, UI settings)',
@@ -155,7 +161,10 @@ export async function registerConfigOperations(): Promise<void> {
       const features: Record<string, boolean> = {};
       for (const c of configs) {
         const flagName = c.key.replace('feature.', '');
-        features[flagName] = c.value === true || c.value === 'true' || c.value === 1;
+        // system.config holds text. The `=== true` and `=== 1` arms could never match and were
+        // read as a safety net that was not there; '1' is added because that IS what a numeric
+        // flag looks like in a text column.
+        features[flagName] = c.value === 'true' || c.value === '1';
       }
 
       return { features, count: Object.keys(features).length };
@@ -198,7 +207,7 @@ export async function registerConfigOperations(): Promise<void> {
       return {
         found: true,
         key: config.key,
-        value: config.isEncrypted ? '[ENCRYPTED]' : config.value,
+        value: isHidden(config) ? '[ENCRYPTED]' : config.value,
         category: config.category,
         dataType: config.dataType,
         isEncrypted: config.isEncrypted,
@@ -252,7 +261,7 @@ export async function registerConfigOperations(): Promise<void> {
       // Mask encrypted values
       const items = configs.map(c => ({
         ...c,
-        value: c.isEncrypted ? '[ENCRYPTED]' : c.value
+        value: isHidden(c) ? '[ENCRYPTED]' : c.value
       }));
 
       return { items, total: items.length };
@@ -323,11 +332,16 @@ export async function registerConfigOperations(): Promise<void> {
         where: { key: params.key }
       });
 
+      // This writes past the hooks that encrypt, so it encrypts itself.
+      const isEncrypted = isSecretKey(params.key);
+      const value = isEncrypted ? encryptValue(String(params.value)) : params.value;
+
       if (existing) {
         await prisma.systemConfig.update({
           where: { id: existing.id },
           data: {
-            value: params.value,
+            value,
+            isEncrypted,
             category: params.category ?? existing.category,
             dataType: params.dataType ?? existing.dataType,
             description: params.description ?? existing.description,
@@ -338,7 +352,8 @@ export async function registerConfigOperations(): Promise<void> {
         await prisma.systemConfig.create({
           data: {
             key: params.key,
-            value: params.value,
+            value,
+            isEncrypted,
             category: params.category,
             dataType: params.dataType || 'string',
             description: params.description,
@@ -353,7 +368,9 @@ export async function registerConfigOperations(): Promise<void> {
       description: 'Set a configuration value (admin only)',
       params: {
         key: { type: 'string', required: true, description: 'Config key' },
-        value: { type: 'any', required: true, description: 'Config value' },
+        // ParamSchema has no 'any': a config value arrives as text and is coerced by dataType,
+        // which is the parameter right below this one.
+        value: { type: 'string', required: true, description: 'Config value' },
         category: { type: 'string', description: 'Category for grouping' },
         dataType: { type: 'string', description: 'Data type: string, number, boolean, json' },
         description: { type: 'string', description: 'Human-readable description' }

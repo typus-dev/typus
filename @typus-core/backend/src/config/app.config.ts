@@ -32,7 +32,9 @@ const config: AppConfig = {
   appSecret: env.APP_SECRET,
   port: env.PORT,
   jwtSecret: env.JWT_SECRET,
-  jwtExpire: env.JWT_EXPIRE,
+  // The env value is a numeric STRING, and jsonwebtoken rejects a numeric string where it
+  // wants a timespan - so this is converted once here rather than at each reader.
+  jwtExpire: Number(env.JWT_EXPIRE),
   corsOptions,
   dbOptions: dbConfig[nodeEnv],
   email: {

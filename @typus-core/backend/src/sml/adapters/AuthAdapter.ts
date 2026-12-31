@@ -40,7 +40,7 @@ export async function registerAuthOperations(): Promise<void> {
         }
       }
     }
-  }, { owner: OWNER });
+  }, { owner: OWNER, visibility: 'public' });
 
   // auth.users.by-role (OPG: kebab-case for multi-word segments)
   SML.register('auth.users.by-role', {
@@ -149,7 +149,7 @@ export async function registerAuthOperations(): Promise<void> {
       },
       returns: { type: 'boolean' }
     }
-  }, { owner: OWNER });
+  }, { owner: OWNER, visibility: 'public' });
 
   // auth.is-authenticated (OPG: kebab-case for multi-word segments)
   SML.register('auth.is-authenticated', {
@@ -160,7 +160,7 @@ export async function registerAuthOperations(): Promise<void> {
       description: 'Check if user is authenticated',
       returns: { type: 'boolean' }
     }
-  }, { owner: OWNER });
+  }, { owner: OWNER, visibility: 'public' });
 
   logger.info('[SML:AuthAdapter] Registered 5 auth operations');
 }

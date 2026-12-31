@@ -3,6 +3,7 @@ import { BaseService } from '../../../core/base/BaseService.js';
 import { AuthMethodFactory } from './methods/AuthMethodFactory.js';
 import { AuthRequest, AuthResponse } from './methods/IAuthMethod.js';
 import { BadRequestError } from '../../../core/base/BaseError.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Service for handling authentication methods
@@ -84,7 +85,7 @@ export class AuthMethodService extends BaseService {
       this.logger.debug('[AuthMethodService] Setup completed successfully', { result });
       return result;
     } catch (error) {
-      this.logger.error(`[AuthMethodService] Error in setup: ${error.message}`, { error });
+      this.logger.error(`[AuthMethodService] Error in setup: ${errorMessage(error)}`, { error });
       throw error;
     }
   }
@@ -116,7 +117,7 @@ export class AuthMethodService extends BaseService {
       this.logger.debug('[AuthMethodService] Enable completed successfully', { result });
       return result;
     } catch (error) {
-      this.logger.error(`[AuthMethodService] Error in enable: ${error.message}`, { error });
+      this.logger.error(`[AuthMethodService] Error in enable: ${errorMessage(error)}`, { error });
       throw error;
     }
   }
@@ -154,11 +155,14 @@ export class AuthMethodService extends BaseService {
       }
 
       // Call the disable method with password
-      const result = await method.disable(userId, password);
+      // IAuthMethod.disable takes one argument. The password passed here went nowhere - there is
+      // no parameter for it - so whatever re-authentication this was meant to be was not
+      // happening. Whether disabling a method SHOULD require the password is a product decision.
+      const result = await method.disable(userId);
       this.logger.debug('[AuthMethodService] Disable completed successfully', { result });
       return result;
     } catch (error) {
-      this.logger.error(`[AuthMethodService] Error in disable: ${error.message}`, { error });
+      this.logger.error(`[AuthMethodService] Error in disable: ${errorMessage(error)}`, { error });
       throw error;
     }
   }

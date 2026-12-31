@@ -25,9 +25,11 @@ export interface AiAssistantRequest {
 export interface CmsItemData {
   id: number;
   title: string;
-  content: string;
-  sitePath?: string;
-  metaTitle?: string;
-  metaDescription?: string;
-  metaKeywords?: string;
+  // `| null` throughout: these are nullable columns, and a column holding NULL is a different
+  // statement from a field that was not provided. The service returns the row as it is.
+  content: string | null;
+  sitePath?: string | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  metaKeywords?: string | null;
 }

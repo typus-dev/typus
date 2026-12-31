@@ -4,6 +4,7 @@ import { BadRequestError, NotFoundError } from '@/core/base/BaseError.js';
 import { inject } from 'tsyringe';
 import { WebSocketService } from '@/core/websocket/WebSocketService.js';
 import { RedisService } from '@/core/redis/RedisService.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 @Service()
 export class NotificationsService extends BaseService {
@@ -66,7 +67,7 @@ export class NotificationsService extends BaseService {
             });
         } catch (error) {
             // If template lookup fails (schema mismatch, etc), just use fallback
-            this.logger.debug('[NotificationsService] Template lookup failed, using fallback', { type, error: error.message });
+            this.logger.debug('[NotificationsService] Template lookup failed, using fallback', { type, error: errorMessage(error) });
         }
 
         if (template) {

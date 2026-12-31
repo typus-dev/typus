@@ -14,10 +14,10 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "linkedom": "^0.16.10",
     "@prisma/client": "^6.8.2",
     "bcryptjs": "^3.0.2",
-    "glob": "^11.1.0",
+    "glob": "11.1.0",
+    "linkedom": "^0.18.15",
     "tsx": "^4.20.3",
     "tsyringe": "^4.8.0"
   },
@@ -26,7 +26,8 @@
       "glob@^11.0.0": "11.1.0",
       "sucrase>glob": "10.5.0",
       "jws@3.2.2": "3.2.3",
-      "jws@4.0.0": "4.0.1"
+      "jws@4.0.0": "4.0.1",
+      "linkedom>htmlparser2": "^12.0.0"
     },
     "onlyBuiltDependencies": [
       "esbuild",

@@ -154,7 +154,7 @@ The tree still contains the earlier generation. Recognise it and leave it alone.
   be one TypeScript file satisfying it, whose values were Tailwind class strings, and components
   read `theme.*`. Those files (`typus-light`, `typus-dark`, `typus-ocean` and several product
   themes) are in git history, not in the tree.
-- **The migration that ended it.** `scripts/apply-theme-token-migration.ts` rewrote every
+- **The migration that ended it.** A one-time script, since removed, rewrote every
   `theme.*` access into a class name using a token map. `pnpm guard:theme` now fails the build if
   the string `theme.` appears in the source at all. The old way is closed by policy.
 - **The dead scripts.** `generate-theme-classes.ts` needs

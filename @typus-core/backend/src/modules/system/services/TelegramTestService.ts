@@ -3,6 +3,7 @@ import { BaseService } from '@/core/base/BaseService';
 import { BadRequestError } from '@/core/base/BaseError.js';
 import { ConfigService } from './ConfigService';
 import { inject } from 'tsyringe';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 interface TelegramTestResult {
   success: boolean;
@@ -171,15 +172,15 @@ export class TelegramTestService extends BaseService {
 
     } catch (error) {
       this.logger.error('[TelegramTestService] Test failed with exception:', {
-        error: error.message,
-        stack: error.stack
+        error: errorMessage(error),
+        stack: errorInfo(error).stack
       });
 
       return {
         success: false,
-        message: `Test failed: ${error.message}`,
+        message: `Test failed: ${errorMessage(error)}`,
         details: {
-          error: error.message
+          error: errorMessage(error)
         }
       };
     }

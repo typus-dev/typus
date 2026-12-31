@@ -49,6 +49,8 @@ frontend under supervisord, one process tree.
 
 ## Things that bite
 
+- `TRUST_PROXY` is how many proxies stand before the backend, the container's own nginx included: 1 for
+  `local`, 2 behind Traefik. Too low, and all visitors share one limit on sign-up and password reset.
 - The repository ships `docker/configs/nginx-dev.conf.example` but not `nginx-dev.conf`, while
   the development Dockerfile copies the latter. Create it from the example before the first dev
   build.

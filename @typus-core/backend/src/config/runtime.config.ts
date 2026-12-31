@@ -21,6 +21,10 @@ export interface RuntimeConfig {
   // Queue Driver
   queueDriver: string;
 
+  // Cache driver. OPTIONAL because nothing sets it yet: SystemDashboardService reads it and
+  // falls back, so the dashboard has always reported a constant rather than a reading.
+  cacheDriver?: string;
+
   // Google OAuth (integrations)
   googleClientId: string;
   googleClientSecret: string;

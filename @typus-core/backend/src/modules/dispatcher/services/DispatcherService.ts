@@ -6,6 +6,7 @@ import { ConfigService } from '@/modules/system/services/ConfigService';
 import { container } from 'tsyringe';
 import https from 'https';
 import http from 'http';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 @Service()
 export class DispatcherService extends BaseService {
@@ -20,7 +21,9 @@ export class DispatcherService extends BaseService {
     super();
     this.queueService = queueService;
     this.configService = configService;
-    this.appName = process.env.APP_NAME;
+    // APP_NAME is not required anywhere at boot, so it genuinely may be unset; the field said
+    // otherwise and every reader believed it.
+    this.appName = process.env.APP_NAME ?? 'Typus';
   }
 
   /**
@@ -86,7 +89,9 @@ export class DispatcherService extends BaseService {
       type: task.type,
       name: task.name || `Task ${task.id}`,
       data: {
-        ...task.data,  // Spread original task data
+        // task.data is a Json column and can hold an array or a scalar as far as its type says;
+        // spreading one of those quietly produces something that is not the payload object.
+        ...(task.data as Record<string, unknown> | null ?? {}),  // Spread original task data
         task_id: task.id,  // Add task_id inside data
         manual: true,  // Flag that this was manually triggered
         manual_user_id: userId  // User who triggered the task
@@ -189,7 +194,7 @@ export class DispatcherService extends BaseService {
         this.logger.error('Failed to queue cache task', {
           taskId: task.id,
           url,
-          error: error.message
+          error: errorMessage(error)
         });
       }
     }
@@ -263,7 +268,9 @@ export class DispatcherService extends BaseService {
 
         res.on('end', () => {
           resolve({
-            statusCode: res.statusCode,
+            // node's IncomingMessage has no statusCode until the response line is parsed; by the
+            // time 'end' fires it is there, but the type does not know that.
+            statusCode: res.statusCode ?? 0,
             data: responseData
           });
         });
@@ -405,18 +412,16 @@ export class DispatcherService extends BaseService {
     try {
       const executions = await this.prisma.dispatcherTaskHistory.findMany({
         take: limit,
-        orderBy: { startedAt: 'desc' },
-        include: {
-          task: {
-            select: { name: true, type: true }
-          }
-        }
+        // No `include: { task }`: DispatcherTaskHistory has no such relation and Prisma refuses
+        // the query outright, so this method threw on every call. taskName and taskType are columns
+        // on the row itself and hold what the include was reaching for.
+        orderBy: { startedAt: 'desc' }
       });
 
       return executions.map(exec => ({
         id: exec.id,
-        taskName: exec.task?.name,
-        taskType: exec.task?.type,
+        taskName: exec.taskName,
+        taskType: exec.taskType,
         status: exec.status,
         startedAt: exec.startedAt,
         finishedAt: exec.finishedAt,

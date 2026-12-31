@@ -15,6 +15,10 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
+      # Traefik and the nginx inside this container: two proxies. With 1 every visitor has the address
+      # of Traefik, and five sign-ups by anybody close sign-up for everybody. One more proxy or
+      # a CDN in front whose address Traefik trusts: add one in .env.
+      - TRUST_PROXY=${TRUST_PROXY:-2}
       - REDIS_ENABLED=false
       - DISPATCHER_ENABLED=false
       - PROJECT_PATH=/app

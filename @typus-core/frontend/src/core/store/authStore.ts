@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { usePersistStore } from './persistStore'
 import { useApi } from '@/shared/composables/useApi'
 import { useAbilityStore } from './abilityStore'
-import { useTheme } from '@/core/theme/composables/useTheme'
+import { clearStoredTheme } from '@/core/theme/composables/useTheme'
 import { TwoFactorMethod } from '@/modules/auth/constants'
 
 interface LoginCredentials {
@@ -198,9 +198,13 @@ export const useAuthStore = defineStore('auth', () => {
 
     abilityStore.clearRules()
 
-    // Reset theme to default on logout
-    const { setTheme } = useTheme()
-    setTheme('light-theme')
+    // Forget the theme preference rather than naming one. This used to call
+    // setTheme('light-theme'), the engine's stock theme, on an installation that may ship something
+    // else entirely - and because the choice is persisted, it recorded a theme the product does not
+    // have as though the person had picked it. Every later visit then lost to that value and the
+    // deployment's own ui.theme was never consulted again. Removing the preference lets
+    // resolution fall through to what the installation actually configured.
+    clearStoredTheme()
   }
 
   async function googleLogin(token: string) {

@@ -219,7 +219,6 @@ export default defineConfig({
       'pinia',
       'tailwindcss',
       'unplugin-icons/resolver',
-      'lodash',
       'chart.js',
       'chart.js/auto'
     ],
@@ -244,7 +243,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          utils: ['lodash'],
           icons: ['unplugin-icons/resolver']
         }
       }

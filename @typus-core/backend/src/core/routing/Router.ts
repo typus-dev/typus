@@ -6,6 +6,8 @@ import { container } from 'tsyringe';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { AuthMiddleware } from '@/core/security/middlewares/AuthMiddleware.js';
+import { closeUndeclaredRoutes, publicRoute } from '@/core/security/routeAccess.js';
 import smlRoutes from '../../sml/routes/sml.routes.js';
 
 export class Router {
@@ -32,11 +34,11 @@ export class Router {
 
     this.logger.info('[Router] configuring main routes');
 
-    this.app.get(`${env.API_PATH}/`, (req, res) => {
+    this.app.get(`${env.API_PATH}/`, publicRoute(), (req, res) => {
       res.status(200).json({ message: '' });
     });
     
-    this.app.get(`${env.API_PATH}/health`, (req, res) => {
+    this.app.get(`${env.API_PATH}/health`, publicRoute(), (req, res) => {
       const manifest = this.getManifest();
 
       if (manifest?.version) res.setHeader('X-Typus-Version', String(manifest.version));
@@ -64,11 +66,13 @@ export class Router {
     if (sitemapControllerPath) {
       this.logger.info('[Router] sitemap module detected, registering /sitemap.xml');
 
-      this.app.get('/sitemap.xml', async (req, res) => {
+      this.app.get('/sitemap.xml', publicRoute(), async (req, res) => {
         try {
           const moduleUrl = pathToFileURL(sitemapControllerPath).href;
           const { SitemapController } = await import(moduleUrl);
-          const sitemapController = container.resolve(SitemapController);
+          // The module is imported by path at runtime, so what comes back is unknown until
+          // something says otherwise; the only thing asked of it is the one method below.
+          const sitemapController = container.resolve(SitemapController) as { getSitemapXml(req: any, res: any): Promise<void> };
           await sitemapController.getSitemapXml(req, res);
         } catch (error) {
           if ((error as NodeJS.ErrnoException)?.code === 'ERR_MODULE_NOT_FOUND') {
@@ -85,6 +89,8 @@ export class Router {
       this.logger.info('[Router] sitemap module not found, skipping /sitemap.xml route');
     }
 
+    this.closeUndeclaredRoutes();
+
     this.app.use((req, res, next) => {
       global.logger.error(`[Router] Route not found: ${req.method} ${req.path}`);
       res.status(404).json({
@@ -96,6 +102,18 @@ export class Router {
         }
       });
     });
+  }
+
+  /**
+   * Modules and plugins are mounted before this class runs, so here every route is already known.
+   * The list is printed whatever the log level is: tests/smoke/route-access.sh reads it from there.
+   */
+  private closeUndeclaredRoutes(): void {
+    const auth = container.resolve(AuthMiddleware);
+    const routes = closeUndeclaredRoutes(this.app, [auth.authenticate(), auth.hasRoles(['admin'])]);
+    for (const { method, path, access } of routes) {
+      console.log(`[RouteAccess] ${method} ${path} ${access}`);
+    }
   }
 
   private configureErrorHandling(): void {

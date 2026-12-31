@@ -1,9 +1,12 @@
 import { Service } from '@/core/decorators/component';
 import { BaseService } from '@/core/base/BaseService';
+import type Redis from 'ioredis';
 
 @Service()
 export class RedisService extends BaseService {
-  private static instance: any | null = null;
+  // The connection is created by a dynamic import so a LITE install never loads ioredis; the
+  // type comes from an `import type`, which is erased at runtime and so keeps that property.
+  private static instance: Redis | null = null;
   private static isConnecting: boolean = false;
 
   constructor() {
@@ -13,7 +16,7 @@ export class RedisService extends BaseService {
   /**
    * Get the Redis connection instance (singleton pattern)
    */
-  public static async getConnection(): Promise<any> {
+  public static async getConnection(): Promise<Redis> {
     if (RedisService.instance && RedisService.instance.status === 'ready') {
       return RedisService.instance;
     }
@@ -96,7 +99,7 @@ export class RedisService extends BaseService {
   /**
    * Get Redis connection for instance methods
    */
-  public async getRedis(): Promise<any> {
+  public async getRedis(): Promise<Redis> {
     return RedisService.getConnection();
   }
 

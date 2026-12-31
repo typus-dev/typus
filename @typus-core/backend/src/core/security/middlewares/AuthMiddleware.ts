@@ -7,6 +7,7 @@ import { env } from '@/config/env.config.js';
 import { LoggerFactory } from '@/core/logger/LoggerFactory.js';
 import prisma from '@/core/database/prisma.js';
 import { injectable } from 'tsyringe';
+import { declareAccess } from '@/core/security/routeAccess.js';
 
 @injectable()
 export class AuthMiddleware {
@@ -96,7 +97,11 @@ export class AuthMiddleware {
         id: decoded.id,
         email: decoded.email || userWithRole?.email,
         ...decoded,
-        roles: [userWithRole?.role].filter(Boolean),
+        // `.filter(Boolean)` drops the empty values at runtime but keeps null and undefined in
+        // the TYPE, so the array only became string[] by nobody looking. The predicate says what
+        // this actually produces: a user whose role column is empty gets NO roles, which is the
+        // legal shape for an ordinary account and must not be confused with a role named ''.
+        roles: [userWithRole?.role].filter((role): role is string => typeof role === 'string' && role !== ''),
         abilityRules
       };
 
@@ -115,7 +120,7 @@ export class AuthMiddleware {
    * Authenticate user using JWT or INTERNAL_API_TOKEN
    */
   authenticate() {
-    return async (req: Request, res: Response, next: NextFunction) => {
+    return declareAccess(async (req: Request, res: Response, next: NextFunction) => {
       try {
         const authHeader = req.headers.authorization;
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -128,14 +133,14 @@ export class AuthMiddleware {
       } catch (error) {
         next(error);
       }
-    };
+    }, 'user');
   }
 
   /**
    * Attempt to authenticate user but allow anonymous access when no token is provided
    */
   authenticateOptional() {
-    return async (req: Request, res: Response, next: NextFunction) => {
+    return declareAccess(async (req: Request, res: Response, next: NextFunction) => {
       try {
         const authHeader = req.headers.authorization;
 
@@ -154,14 +159,14 @@ export class AuthMiddleware {
       } catch (error) {
         next(error);
       }
-    };
+    }, 'public');
   }
 
   /**
    * Check if user has required roles
    */
   hasRoles(roles: string[]) {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return declareAccess((req: Request, res: Response, next: NextFunction) => {
       try {
         if (!req.user) {
           throw new UnauthorizedError('Authentication required');
@@ -191,6 +196,6 @@ export class AuthMiddleware {
       } catch (error) {
         next(error);
       }
-    };
+    }, `roles:${roles.join(',')}`);
   }
 }

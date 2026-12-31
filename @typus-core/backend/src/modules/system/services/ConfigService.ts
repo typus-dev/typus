@@ -4,6 +4,7 @@ import { inject } from 'tsyringe';
 import { DslService } from '@/dsl/services/DslService.js';
 import * as crypto from 'crypto';
 import { EventEmitter } from 'events';
+import { isSecretKey } from '@typus-core/shared/security/secretKeys.js';
 
 /**
  * Security levels for configuration values
@@ -71,11 +72,10 @@ export class ConfigService extends BaseService {
           : config.value;
 
         // Parse value based on dataType
-        value = this.parseValue(value, config.dataType);
+        value = this.parseValue(value, config.dataType ?? undefined);
 
         // Don't log secret values
-        const isSecret = /password$|secret$|api[_\-.]?key$|token$|private[_\-.]?key$|credentials?$/i.test(key);
-        this.logger.debug(`[ConfigService] Found value for ${key} via Prisma`, isSecret ? '[REDACTED]' : value);
+        this.logger.debug(`[ConfigService] Found value for ${key} via Prisma`, isSecretKey(key) ? '[REDACTED]' : value);
         return value;
       }
 
@@ -137,8 +137,8 @@ export class ConfigService extends BaseService {
       { category },
       undefined,
       undefined,
-      null, // userId = null (system context)
-      null, // ability = null (bypass auth)
+      undefined, // user - system context, no request behind this call
+      undefined, // relationParams - there is no `ability` parameter; slot 8 is this one
       'system'
     );
 
@@ -219,10 +219,10 @@ export class ConfigService extends BaseService {
     }
 
     // Convert to object { key: value }
-    return result.data.reduce((acc, item) => {
+    return result.data.reduce((acc: Record<string, unknown>, item: any) => {
       acc[item.key] = item.value;
       return acc;
-    }, {});
+    }, {} as Record<string, unknown>);
   }
 
   /**
@@ -241,14 +241,14 @@ export class ConfigService extends BaseService {
         undefined,
         undefined,
         null, // userId = null (system context)
-        null, // ability = null (bypass auth)
+        undefined, // relationParams - there is no `ability` parameter; slot 8 is this one
         'system'
       );
 
       this.logger.debug('[ConfigService] Public configs DSL result:', {
         hasError: 'error' in result,
         hasData: 'data' in result,
-        dataLength: result.data?.length
+        dataLength: 'data' in result ? result.data?.length : undefined
       });
 
       if (!('error' in result) && 'data' in result && result.data) {
@@ -287,8 +287,8 @@ export class ConfigService extends BaseService {
           {},
           undefined,
           undefined,
-          null,
-          null,
+          undefined, // user - system context
+          undefined, // relationParams - there is no `ability` parameter; slot 8 is this one
           'system'
         ),
         this.dslService.executeOperation(
@@ -306,9 +306,9 @@ export class ConfigService extends BaseService {
 
       this.logger.debug('[ConfigService] All configs DSL results:', {
         publicHasError: 'error' in publicResult,
-        publicDataLength: publicResult.data?.length,
+        publicDataLength: 'data' in publicResult ? publicResult.data?.length : undefined,
         systemHasError: 'error' in systemResult,
-        systemDataLength: systemResult.data?.length
+        systemDataLength: 'data' in systemResult ? systemResult.data?.length : undefined
       });
 
       const configs: Record<string, any> = {};

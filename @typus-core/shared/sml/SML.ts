@@ -55,7 +55,7 @@ class SMLRegistry {
       this.owners.set(path, options.owner);
     }
 
-    this.visibilityMap.set(path, options?.visibility ?? 'public');
+    this.visibilityMap.set(path, options?.visibility ?? 'admin');
   }
 
   /**
@@ -160,7 +160,7 @@ class SMLRegistry {
         domain,
         owner: this.owners.get(path) ?? null,
         schema: op.schema,
-        visibility: this.visibilityMap.get(path) ?? 'public',
+        visibility: this.visibilityMap.get(path) ?? 'admin',
         type: 'operation'
       };
     }
@@ -257,7 +257,7 @@ class SMLRegistry {
   private listPublic(allowedVisibility: Visibility[]): string[] {
     const domains = new Set<string>();
     for (const [path, _] of this.registry.entries()) {
-      const visibility = this.visibilityMap.get(path) ?? 'public';
+      const visibility = this.visibilityMap.get(path) ?? 'admin';
       if (allowedVisibility.includes(visibility)) {
         const domain = path.split('.')[0];
         domains.add(domain);
@@ -281,7 +281,7 @@ class SMLRegistry {
     }
 
     // Check visibility
-    const visibility = this.visibilityMap.get(path) ?? 'public';
+    const visibility = this.visibilityMap.get(path) ?? 'admin';
     if (!this.checkVisibility(visibility, ctx)) {
       throw new SmlError(`Permission denied: ${path}`, SmlErrorCode.PERMISSION, path);
     }
@@ -424,7 +424,7 @@ class SMLRegistry {
    * Get visibility of an operation.
    */
   getVisibility(path: string): Visibility {
-    return this.visibilityMap.get(path) ?? 'public';
+    return this.visibilityMap.get(path) ?? 'admin';
   }
 
   // ==========================================================================
@@ -453,7 +453,7 @@ class SMLRegistry {
     for (const path of this.registry.keys()) {
       // Check visibility filter
       if (visibilityFilter) {
-        const visibility = this.visibilityMap.get(path) ?? 'public';
+        const visibility = this.visibilityMap.get(path) ?? 'admin';
         if (!visibilityFilter.includes(visibility)) {
           continue;
         }
@@ -524,7 +524,7 @@ class SMLRegistry {
       if (path.startsWith(prefix)) {
         // Check visibility filter
         if (visibilityFilter) {
-          const visibility = this.visibilityMap.get(path) ?? 'public';
+          const visibility = this.visibilityMap.get(path) ?? 'admin';
           if (!visibilityFilter.includes(visibility)) {
             continue;
           }

@@ -23,7 +23,7 @@ export const createDynamicRouteSchema = z.object({
     component: z.string().optional(),
     parentId: z.union([z.string().uuid('Invalid parent ID format'), z.literal('')]).nullable().optional(),
     orderIndex: z.number().int().nonnegative().optional(),
-    meta: z.record(z.any()).optional(),
+    meta: z.record(z.string(), z.any()).optional(),
     isActive: z.boolean().optional()
   })
 });
@@ -37,7 +37,7 @@ export const updateDynamicRouteSchema = z.object({
   component: z.string().optional().nullable(),
   parentId: z.string().uuid('Invalid parent ID format').optional().nullable(),
   orderIndex: z.number().int().nonnegative().optional(),
-  meta: z.record(z.any()).optional(),
+  meta: z.record(z.string(), z.any()).optional(),
   isActive: z.boolean().optional()
 });
 

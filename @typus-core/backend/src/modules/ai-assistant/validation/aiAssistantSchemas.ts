@@ -16,7 +16,7 @@ export const aiAssistantRequestSchema = z.object({
   body: z.object({
     cmsItemId: z.number().int().positive(),
     type: z.string(),
-    options: z.record(z.any()).optional()
+    options: z.record(z.string(), z.any()).optional()
   })
 });
 

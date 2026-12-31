@@ -63,7 +63,7 @@ export const SystemCacheModel: DslModel = {
 
   access: {
     create: ['admin'],
-    read: ['admin', 'user'],
+    read: ['admin'],
     update: ['admin'],
     delete: ['admin'],
     count: ['admin']

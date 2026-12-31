@@ -197,7 +197,7 @@ export class DispatcherQueueUIService extends BaseService {
                 scanCount++;
 
                 this.logger.debug(`[DispatcherQueueUIService] SCAN iteration ${scanCount}: found ${keys.length} keys, cursor: ${cursor}`);
-                keys.forEach(key => allRedisKeys.add(key));
+                keys.forEach((key: string) => allRedisKeys.add(key));
             } while (cursor !== '0' && scanCount < 100);
 
             const allKeys = Array.from(allRedisKeys);
@@ -360,7 +360,9 @@ export class DispatcherQueueUIService extends BaseService {
 
                 case 'stream':
                     const streamResult = await redis.xrange(key, '-', '+', 'COUNT', limit);
-                    rawTasks = streamResult.map(([id, fields]) => {
+                    // A redis stream entry is [id, [field, value, field, value, ...]]; ioredis answers
+            // untyped arrays for XRANGE, so the shape is stated here rather than assumed.
+            rawTasks = streamResult.map(([id, fields]: [string, string[]]) => {
                         const taskData: any = { _streamId: id };
                         for (let i = 0; i < fields.length; i += 2) {
                             taskData[fields[i]] = fields[i + 1];

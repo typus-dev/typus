@@ -19,9 +19,11 @@ export class RoleService extends BaseService {
   /**
    * Get role by ID
    */
-  async getRoleById(id) {
+  // NOTE: ids arrive as route params (strings) or as numbers from internal callers.
+  // Number() handles both; parseInt wanted a string and stringified a number first.
+  async getRoleById(id: string | number) {
     const role = await this.prisma.authRole.findUnique({
-      where: { id: parseInt(id), deleted: false }
+      where: { id: Number(id), deleted: false }
     });
 
     if (!role) {
@@ -34,7 +36,7 @@ export class RoleService extends BaseService {
   /**
    * Create a new role
    */
-  async createRole(data) {
+  async createRole(data: any) {
     const existingRole = await this.prisma.authRole.findFirst({
       where: { name: data.name, deleted: false }
     });
@@ -56,9 +58,9 @@ export class RoleService extends BaseService {
   /**
    * Update role
    */
-  async updateRole(id, data) {
+  async updateRole(id: string | number, data: any) {
     const roleExists = await this.prisma.authRole.findUnique({
-      where: { id: parseInt(id), deleted: false }
+      where: { id: Number(id), deleted: false }
     });
 
     if (!roleExists) {
@@ -70,7 +72,7 @@ export class RoleService extends BaseService {
         where: {
           name: data.name,
           deleted: false,
-          id: { not: parseInt(id) }
+          id: { not: Number(id) }
         }
       });
 
@@ -80,7 +82,7 @@ export class RoleService extends BaseService {
     }
 
     return await this.prisma.authRole.update({
-      where: { id: parseInt(id) },
+      where: { id: Number(id) },
       data: {
         name: data.name,
         description: data.description,
@@ -92,9 +94,9 @@ export class RoleService extends BaseService {
   /**
    * Delete role (soft delete)
    */
-  async deleteRole(id) {
+  async deleteRole(id: string | number) {
     const roleExists = await this.prisma.authRole.findUnique({
-      where: { id: parseInt(id), deleted: false }
+      where: { id: Number(id), deleted: false }
     });
 
     if (!roleExists) {
@@ -102,7 +104,7 @@ export class RoleService extends BaseService {
     }
 
     await this.prisma.authRole.update({
-      where: { id: parseInt(id) },
+      where: { id: Number(id) },
       data: { deleted: true }
     });
 

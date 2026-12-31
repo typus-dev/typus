@@ -143,7 +143,7 @@ const loadFiles = async () => {
     // separate count.
     //
     // WHY: this used to be `Promise.all([findMany, count])`, and StorageFile declares
-    // `access.count: ['admin']`. That declaration is now enforced (#2895 - count used to be authorised
+    // `access.count: ['admin']`. That declaration is now enforced (count used to be authorised
     // as a read, which made every model's count declaration dead code and let any signed-in user read
     // exact totals, including another user's private-file count). This page is NOT admin-gated - its
     // route meta is `subject: 'storage'` and StorageFile grants read to `user` - so the count began

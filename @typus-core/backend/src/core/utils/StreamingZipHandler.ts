@@ -2,6 +2,8 @@ import { Transform, Readable, pipeline } from 'stream';
 import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
+import * as path from 'path';
+import { unzipSync } from 'fflate';
 import { LoggerFactory } from '@/core/logger/LoggerFactory';
 
 const pipelineAsync = promisify(pipeline);
@@ -221,36 +223,39 @@ export function validateZipSafety(
 }
 
 /**
- * Get total size of extracted files from directory
+ * Unpack an archive into a directory.
  *
- * @param dirPath - Path to directory
- * @returns Total size in bytes
+ * The declared sizes are checked before anything is inflated, so an archive that is too large is
+ * refused while it is still small. An entry that points outside the directory refuses the whole
+ * archive. Links are never created: every entry is written as a plain file.
+ *
+ * @param zipPath - Path to the archive
+ * @param targetDir - Directory to unpack into
  */
-export async function getDirectorySize(dirPath: string): Promise<number> {
-  const logger = LoggerFactory.getGlobalLogger();
-  let totalSize = 0;
+export async function extractZip(zipPath: string, targetDir: string): Promise<void> {
+  const archive = await fs.readFile(zipPath);
+  const root = path.resolve(targetDir);
+  let declaredSize = 0;
 
-  try {
-    const entries = await fs.readdir(dirPath, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const fullPath = `${dirPath}/${entry.name}`;
-
-      if (entry.isDirectory()) {
-        // Recursive for subdirectories
-        totalSize += await getDirectorySize(fullPath);
-      } else if (entry.isFile()) {
-        const stats = await fs.stat(fullPath);
-        totalSize += stats.size;
+  unzipSync(archive, {
+    filter: (entry) => {
+      const target = path.resolve(root, entry.name);
+      if (target !== root && !target.startsWith(root + path.sep)) {
+        throw new Error(`Archive entry points outside the target directory: ${entry.name}`);
       }
+      declaredSize += entry.originalSize;
+      return false;
     }
+  });
+  validateZipSafety(archive.length, declaredSize);
 
-    return totalSize;
-  } catch (error) {
-    logger.error('[StreamingZipHandler] Failed to calculate directory size', {
-      dirPath,
-      error
-    });
-    throw error;
+  for (const [name, content] of Object.entries(unzipSync(archive))) {
+    const target = path.resolve(root, name);
+    if (name.endsWith('/')) {
+      await fs.mkdir(target, { recursive: true });
+      continue;
+    }
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, content);
   }
 }

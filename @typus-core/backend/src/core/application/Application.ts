@@ -25,6 +25,7 @@ import { TaskWorker } from '../queue/workers/TaskWorker.js'; // Import TaskWorke
 import { loadRuntimeConfig } from '../../config/runtime.config.js'; // Import Runtime Config Loader
 import { ConfigService } from '../../modules/system/services/ConfigService.js'; // Import ConfigService
 import { bootSml, isSmlReady } from '../../sml/index.js'; // Import SML boot
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 
 global.logger = LoggerFactory.getGlobalLogger();
@@ -81,8 +82,8 @@ export class Application {
     // equal the proxies you actually run: one reverse proxy is 1, a TLS terminator in front of an nginx
     // inside the container is 2. Get it too low and req.ip resolves to your own proxy -- the same value
     // for every visitor on earth -- which silently turns every per-IP rate limit into ONE GLOBAL BUCKET,
-    // where a single attacker locks out signup for everybody. This was measured on the explain.ink
-    // install on 2026-07-17: req.ip was 172.18.0.2 for all callers and stayed 172.18.0.2 even when the
+    // where a single attacker locks out signup for everybody. This was measured on a live
+    // install: req.ip was 172.18.0.2 for all callers and stayed 172.18.0.2 even when the
     // caller spoofed the header. Too high is the opposite failure: you start trusting a hop the client
     // controls. Spoofing does not help at the correct value, because a client-supplied X-Forwarded-For
     // ends up LEFT of the addresses the proxies append.
@@ -272,8 +273,8 @@ export class Application {
         return; // Success, exit the retry loop
       } catch (error) {
         global.logger.warn(`❌ Database connection attempt ${attempt}/${maxRetries} failed:`, { 
-          error: error.message,
-          stack: error.stack 
+          error: errorMessage(error),
+          stack: errorInfo(error).stack 
         });
         
         if (attempt === maxRetries) {

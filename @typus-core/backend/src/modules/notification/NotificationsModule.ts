@@ -30,22 +30,24 @@ export class NotificationsModule extends BaseModule<NotificationsController, Not
         ], this.controller.getUnreadCount.bind(this.controller));
 
         this.router.post('/send', [
-            this.auth()
+            this.auth(), this.roles(['admin'])
         ], this.controller.sendNotification.bind(this.controller));
 
         this.router.post('/notify', [
-            this.auth()
+            this.auth(), this.roles(['admin'])
         ], this.controller.notify.bind(this.controller));
 
         this.router.post('/broadcast', [
-            this.auth()
+            this.auth(), this.roles(['admin'])
         ], this.controller.broadcast.bind(this.controller));
 
         // Internal API endpoints (no authentication required)
         this.router.post('/internal/notify', 
+            [this.publicRoute()], // the controller checks INTERNAL_API_TOKEN
             this.controller.internalNotify.bind(this.controller));
 
         this.router.post('/internal/broadcast', 
+            [this.publicRoute()], // the controller checks INTERNAL_API_TOKEN
             this.controller.internalBroadcast.bind(this.controller));
     }
 }

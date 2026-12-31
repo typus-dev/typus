@@ -19,6 +19,8 @@ import {
   getKnownQueueKeys,
   isQueueKeyCandidate
 } from '../utils/queuePresentation';
+import { errorMessage } from '@/core/base/errorInfo.js';
+import type Redis from 'ioredis';
 
 /**
  * Redis queue adapter for FULL profile
@@ -401,7 +403,7 @@ export class RedisQueueAdapter extends BaseService implements IQueueAdapter {
       });
     } catch (error) {
       this.logger.error(`[RedisQueueAdapter] Failed to add task to queue ${queue}`, {
-        error: error.message,
+        error: errorMessage(error),
         queue,
         taskType: task.type
       });
@@ -439,7 +441,7 @@ export class RedisQueueAdapter extends BaseService implements IQueueAdapter {
       return null;
     } catch (error) {
       this.logger.error(`[RedisQueueAdapter] Failed to pop task from queue ${queue}`, {
-        error: error.message,
+        error: errorMessage(error),
         queue
       });
       throw error;
@@ -539,7 +541,7 @@ export class RedisQueueAdapter extends BaseService implements IQueueAdapter {
       return clearedCount;
     } catch (error) {
       this.logger.error(`[RedisQueueAdapter] Failed to clear queue`, {
-        error: error.message,
+        error: errorMessage(error),
         queueName
       });
       throw error;

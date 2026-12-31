@@ -53,27 +53,32 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
     // Queue management routes
     // GET /api/dispatcher/queues - Get all queues info
     this.router.get('/queues', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getAllQueues.bind(this.queueController));
 
     // GET /api/dispatcher/queues/health - Get queue health status
     this.router.get('/queues/health', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getQueueHealth.bind(this.queueController));
 
     // GET /api/dispatcher/queues/all/tasks - Get tasks from all queues
     this.router.get('/queues/all/tasks', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getAllTasks.bind(this.queueController));
 
     // GET /api/dispatcher/queues/:queueKey/tasks - Get tasks from specific queue
     this.router.get('/queues/:queueKey/tasks', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getQueueTasks.bind(this.queueController));
 
     // GET /api/dispatcher/queues/:queueKey/stats - Get stats for specific queue
     this.router.get('/queues/:queueKey/stats', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getQueueStats.bind(this.queueController));
 
     // POST /api/dispatcher/queues/:queueKey/pause - Pause queue
@@ -110,12 +115,14 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
 
     // GET /api/dispatcher/queues/task-history - Get task execution history
     this.router.get('/queues/task-history', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getTaskHistory.bind(this.queueController));
 
 
     this.router.get('/queues/task-history/:id', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getTaskHistoryById.bind(this.queueController));
 
 
@@ -123,7 +130,8 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
 
     // GET /api/dispatcher/queues/system-load - Get system load statistics
     this.router.get('/queues/system-load', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getSystemLoad.bind(this.queueController));
 
     // Removed legacy all-redis/tasks endpoint
@@ -153,12 +161,14 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
     // GET /api/dispatcher/schemas - Get all plugin schemas with optional formatting
     // Query parameters: ?format=raw|ui (default: raw)
     this.router.get('/schemas', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getAllSchemas.bind(this.queueController));
 
     // GET /api/dispatcher/schemas/:schemaType - Get specific plugin schema
     this.router.get('/schemas/:schemaType', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.queueController.getSchema.bind(this.queueController));
   }
 
@@ -173,17 +183,20 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
 
     // GET /api/dispatcher/queue-status - Get queue status
     this.router.get('/queue-status', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.controller.getQueueStatus.bind(this.controller));
 
     // GET /api/dispatcher/stats - Get statistics
     this.router.get('/stats', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.controller.getStats.bind(this.controller));
 
     // GET /api/dispatcher/executions - Get recent executions
     this.router.get('/executions', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.controller.getRecentExecutions.bind(this.controller));
 
     // POST /api/dispatcher/test - Test dispatcher
@@ -200,7 +213,8 @@ export class DispatcherModule extends BaseModule<DispatcherController, Dispatche
 
     // GET /api/dispatcher/tasks/schedule/:scheduleType - Get tasks by schedule type
     this.router.get('/tasks/schedule/:scheduleType', [
-      this.auth()
+      this.auth(),
+      this.roles(['admin'])
     ], this.controller.getTasksByScheduleType.bind(this.controller));
 
     this.logger.info(`[${this.moduleName}] routes initialized`);

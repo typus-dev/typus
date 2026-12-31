@@ -15,8 +15,11 @@ export interface AuthResponse {
   requiresTwoFactor?: boolean;
   requiresEmailVerification?: boolean;
   user?: any;
-  accessToken?: string;
-  refreshToken?: string;
+  // `| null` because that is what these methods actually answer when a step is deliberately not
+  // finished: two-factor pending returns user: null, accessToken: null, and the callers read it as
+  // "not issued". Absent and null both occur and both mean something here.
+  accessToken?: string | null;
+  refreshToken?: string | null;
   tempToken?: string;
   method?: string;
   message?: string;

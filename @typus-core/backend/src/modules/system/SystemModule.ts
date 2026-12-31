@@ -4,6 +4,7 @@ import { ThemeController } from './controllers/ThemeController.js';
 import { DashboardController } from './controllers/DashboardController.js';
 import { container } from 'tsyringe';
 import { Module } from '@/core/decorators/component.js';
+import { publicRoute } from '@/core/security/routeAccess.js';
 
 /**
  * System Module - provides public configuration endpoints
@@ -38,11 +39,14 @@ export class SystemModule {
   public getRouter(): Router {
     const router = Router();
 
+    // Only what a visitor's page needs is public. The rest declares nothing on purpose, which makes
+    // it administrator only (core/security/routeAccess.ts).
+
     // GET /api/system/config - get all public configuration
-    router.get('/config', this.configController.getPublicConfig.bind(this.configController));
+    router.get('/config', publicRoute(), this.configController.getPublicConfig.bind(this.configController));
 
     // GET /api/system/config/:key - get specific config by key
-    router.get('/config/:key', this.configController.getConfigByKey.bind(this.configController));
+    router.get('/config/:key', publicRoute(), this.configController.getConfigByKey.bind(this.configController));
 
     // POST /api/system/test-telegram - test Telegram Bot connection
     router.post('/test-telegram', this.configController.testTelegramConnection.bind(this.configController));
@@ -52,7 +56,7 @@ export class SystemModule {
 
     // Theme management endpoints
     // GET /api/system/themes - list all themes
-    router.get('/themes', this.themeController.listThemes.bind(this.themeController));
+    router.get('/themes', publicRoute(), this.themeController.listThemes.bind(this.themeController));
 
     // POST /api/system/themes/save - generate/update theme
     router.post('/themes/save', this.themeController.saveTheme.bind(this.themeController));

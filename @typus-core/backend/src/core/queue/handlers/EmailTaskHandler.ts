@@ -1,6 +1,7 @@
 import { Service } from '@/core/decorators/component';
 import { BaseTaskHandler } from './BaseTaskHandler';
 import { TaskSchema } from '../interfaces';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Email task handler for STARTER profile
@@ -136,7 +137,7 @@ export class EmailTaskHandler extends BaseTaskHandler {
       };
     } catch (error) {
       this.logger.error('[EmailTaskHandler] Failed to send email', {
-        error: error.message,
+        error: errorMessage(error),
         subject: data.subject
       });
       throw error;

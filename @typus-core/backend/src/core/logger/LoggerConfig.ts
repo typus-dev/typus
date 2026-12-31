@@ -63,7 +63,10 @@ export class LoggerConfig {
       });
 
       // Convert array to map
-      const configMap = new Map(configs.map((c: any) => [c.key, c.value]));
+      // Typed as strings because that is what system.config holds and what every reader below
+      // does with it (split, parseInt, compare to 'true'). Untyped, the map's value was {} and the
+      // string operations were unchecked.
+      const configMap = new Map<string, string>(configs.map((c: any) => [String(c.key), String(c.value ?? '')]));
 
       const level = configMap.get('logging.level') || 'info';
       const mode = configMap.get('logging.mode') || 'console';
@@ -79,10 +82,12 @@ export class LoggerConfig {
         modes: mode.split(',').map((m: string) => m.trim()),
         maxSize: process.env.LOG_MAX_SIZE || '20m',  // Infrastructure - stays in .env
         maxDays: process.env.LOG_MAX_DAYS || '14d',  // Infrastructure - stays in .env
-        prismaQueries: prismaQueries === 'true' || prismaQueries === true,
+        // The `|| x === true` half is gone: system.config holds text, the map above says so, and
+        // a boolean column value is normalised to 'true'/'false' on the way in. It was dead.
+        prismaQueries: prismaQueries === 'true',
         maxRecords: parseInt(maxRecords, 10),
         cleanupInterval: parseInt(cleanupInterval, 10),
-        cleanupOnStart: cleanupOnStart === 'true' || cleanupOnStart === true
+        cleanupOnStart: cleanupOnStart === 'true'
       };
     } catch (error) {
       // Fallback to env if database is not available

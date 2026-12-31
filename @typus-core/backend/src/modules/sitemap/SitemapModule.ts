@@ -26,7 +26,7 @@ export class SitemapModule extends BaseModule<SitemapController, SitemapService>
 
     // Sitemap generation routes
     this.router.post('/generate', this.controller.generateSitemap.bind(this.controller));
-    this.router.get('/generate', this.controller.getSitemapXml.bind(this.controller));
+    this.router.get('/generate', this.publicRoute(), this.controller.getSitemapXml.bind(this.controller));
     this.router.post('/combine', this.controller.combineRoutes.bind(this.controller));
     this.router.get('/stats', this.controller.getSitemapStats.bind(this.controller));
     this.router.get('/urls', this.controller.getUrlsForCaching.bind(this.controller));

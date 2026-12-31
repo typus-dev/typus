@@ -150,7 +150,7 @@ export interface DslOwnership {
 }
 
 /**
- * Anonymous read scoping (#2838)
+ * Anonymous read scoping
  *
  * A model that grants anonymous read (StorageFile does, to serve public files by id via /:fileId)
  * would otherwise return EVERY row to an unauthenticated POST /api/dsl: DslPreAuthMiddleware nulls

@@ -60,7 +60,12 @@ export interface QueueStats {
   pending: number;
   running: number;
   failed: number;
-  completed: number;
+  /**
+   * null when nothing tracks it, which is currently every adapter: QueueInfo has no `completed`
+   * field at all, so this tile has been reading undefined and displaying 0 on every install. A
+   * measured-looking zero is worse than an admitted absence.
+   */
+  completed: number | null;
 }
 
 export interface SessionStats {
@@ -209,7 +214,9 @@ export class SystemDashboardService extends BaseService {
       uptimeFormatted: this.formatUptime(uptimeSeconds),
       nodeVersion: process.version,
       queueDriver: global.runtimeConfig?.queueDriver || 'database',
-      cacheDriver: global.runtimeConfig?.cacheDriver || 'database'
+      // 'unknown' rather than 'database': nothing assigns runtimeConfig.cacheDriver, so naming a
+      // driver here would be the dashboard stating something it never read.
+      cacheDriver: global.runtimeConfig?.cacheDriver || 'unknown'
     };
   }
 
@@ -372,10 +379,14 @@ export class SystemDashboardService extends BaseService {
 
       return queues.map(q => ({
         name: q.name,
-        pending: q.pending || 0,
+        // QueueInfo carries `depth` - the number waiting - and has no `pending` or `completed`
+        // at all, so those two tiles have been reading undefined and showing 0 on every install
+        // since the interface was written. depth is the pending count; completed is not tracked by
+        // any adapter, and saying so beats printing a zero that looks measured.
+        pending: q.depth || 0,
         running: q.running || 0,
         failed: q.failed || 0,
-        completed: q.completed || 0
+        completed: null
       }));
     } catch (error) {
       this.logger.error('[SystemDashboard] Error getting queue stats:', error);

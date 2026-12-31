@@ -11,6 +11,7 @@ import {
   QueueStats
 } from '../interfaces';
 import { determineQueueType, formatQueueName, getQueueColor, getKnownQueueKeys } from '../utils/queuePresentation';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Database queue adapter for STARTER profile
@@ -110,7 +111,7 @@ export class DatabaseQueueAdapter extends BaseService implements IQueueAdapter {
       });
     } catch (error) {
       this.logger.error(`Failed to add task to queue ${queue}`, {
-        error: error.message,
+        error: errorMessage(error),
         queue,
         taskType: task.type
       });
@@ -184,7 +185,7 @@ export class DatabaseQueueAdapter extends BaseService implements IQueueAdapter {
       };
     } catch (error) {
       this.logger.error(`Failed to pop task from queue ${queue}`, {
-        error: error.message,
+        error: errorMessage(error),
         queue
       });
       throw error;
@@ -263,7 +264,7 @@ export class DatabaseQueueAdapter extends BaseService implements IQueueAdapter {
       });
     } catch (error) {
       this.logger.error(`Failed to delete task`, {
-        error: error.message,
+        error: errorMessage(error),
         taskId
       });
       throw error;
@@ -293,7 +294,7 @@ export class DatabaseQueueAdapter extends BaseService implements IQueueAdapter {
       return result.count;
     } catch (error) {
       this.logger.error(`Failed to clear queue`, {
-        error: error.message,
+        error: errorMessage(error),
         queueName
       });
       throw error;

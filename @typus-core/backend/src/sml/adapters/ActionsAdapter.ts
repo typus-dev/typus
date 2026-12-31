@@ -46,7 +46,10 @@ export async function registerActionOperations(): Promise<void> {
           email: params.email,
           name: params.name,
           phone: params.phone,
-          company: params.company,
+          // `company` was named here. CrmContact has no such column, and Prisma refuses the whole
+          // query over an unknown field - so crm.contact.create and both readers threw on every
+          // call. Three SML operations the registry advertises to agents and that could not run.
+          // Adding the column is a schema decision; removing the line is what makes them work.
           source: params.source || 'api',
           metadata: params.metadata || {},
           createdBy: ctx?.user?.id
@@ -94,7 +97,6 @@ export async function registerActionOperations(): Promise<void> {
           email: true,
           name: true,
           phone: true,
-          company: true,
           source: true,
           createdAt: true
         }
@@ -130,7 +132,6 @@ export async function registerActionOperations(): Promise<void> {
           id: true,
           email: true,
           name: true,
-          company: true,
           source: true,
           createdAt: true
         }
@@ -1037,8 +1038,9 @@ export async function registerActionOperations(): Promise<void> {
           platformId: true,
           accountName: true,
           accountHandle: true,
-          status: true,
-          lastSyncAt: true
+          // SocialAccount carries isActive and lastSync; `status` and `lastSyncAt` are not on it.
+          isActive: true,
+          lastSync: true
         }
       });
 

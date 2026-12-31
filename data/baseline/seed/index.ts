@@ -20,12 +20,45 @@ import { seedDispatcherTasks } from './005-dispatcher-tasks.ts';
 import { seedCmsPages } from './006-cms-pages.ts';
 import { seedCmsRoutes } from './007-cms-routes.ts';
 import { seedExtendedDemo } from './demo/index.ts';
+import { MARKER_KEY, readMarker, looksAlreadySeeded, writeMarker } from './install-marker.ts';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Starting Typus CMS database seed...');
   console.log('');
+
+  // WHETHER TO RUN AT ALL. See install-marker.ts for why this question is asked of the database
+  // and not of a file. In short: the seed writes DEFAULTS, and re-running it over an install that
+  // has been in service overwrites what an operator changed - one install lost the same backup retention
+  // setting three times in one day. FORCE_BASELINE_SEED=true is the deliberate way back in.
+  const forced = process.env.FORCE_BASELINE_SEED === 'true';
+  const marker = await readMarker(prisma);
+
+  if (marker && !forced) {
+    console.log(`⏭️  Baseline already applied to this database: ${marker}`);
+    console.log(`   Nothing to do. To run it again anyway: FORCE_BASELINE_SEED=true`);
+    console.log(`   (or delete the '${MARKER_KEY}' row from system.config)`);
+    console.log('');
+    return;
+  }
+
+  if (!marker && !forced && await looksAlreadySeeded(prisma)) {
+    // Seeded by a version that had no marker. Adopt it rather than seeding once more: another pass
+    // here would reset one more set of operator settings before the marker started protecting them.
+    await writeMarker(prisma, 'adopted: database already held baseline rows');
+    console.log('⏭️  This database was already seeded by an earlier version.');
+    console.log('   Recorded that, and skipping. Nothing was written except the marker.');
+    console.log(`   To seed anyway: FORCE_BASELINE_SEED=true`);
+    console.log('');
+    return;
+  }
+
+  if (forced) {
+    console.log('⚠️  FORCE_BASELINE_SEED=true: seeding over whatever is already here.');
+    console.log('   Defaults will overwrite settings that were changed after installation.');
+    console.log('');
+  }
 
   // By default skip demo data for clean installation
   // Set LOAD_DEMO_DATA=true to load demo users/categories/tags
@@ -87,6 +120,10 @@ async function main() {
       console.log('  ✅ Extended demo data applied');
       console.log('');
     }
+
+    // LAST, and only on the way out of a run that finished: a marker written before the work would
+    // hide a half-applied install behind a tick.
+    await writeMarker(prisma, forced ? 'forced re-run' : 'first run');
 
     console.log('✅ Seed completed successfully');
     console.log('');

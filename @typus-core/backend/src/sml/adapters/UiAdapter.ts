@@ -26,27 +26,21 @@ export async function registerUiOperations(): Promise<void> {
   // ui.menu.list - List menus
   SML.register('ui.menu.list', {
     handler: async (params, ctx) => {
-      const prisma = global.prisma;
-      if (!prisma) throw new Error('Database not available');
-
-      try {
-        const menus = await prisma.cmsMenu.findMany({
-          where: params.location ? { location: params.location } : {},
-          orderBy: { position: 'asc' },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            location: true,
-            position: true
-          }
-        });
-
-        return { items: menus, total: menus.length };
-      } catch {
-        // Table might not exist
-        return { items: [], total: 0 };
-      }
+      // THIS OPERATION CANNOT BE ANSWERED, AND IT USED TO PRETEND OTHERWISE.
+      //
+      // It queried prisma.cmsMenu and prisma.cmsMenuItem. There are no such models: menus in
+      // this engine are generated from *.menu.ts files at build time (see the menu generator and
+      // auto-menu.private.ts), not stored as rows. `prisma.cmsMenu` is undefined, so the call
+      // threw a TypeError - straight into a `catch` that returned an EMPTY LIST with a comment
+      // saying "table might not exist".
+      //
+      // So the registry advertised this to agents and it answered, every time, that the
+      // application has no menus. An agent has no way to tell that apart from an application
+      // that genuinely has none. Refusing is the only honest answer available until somebody
+      // decides where menus should be read from; the decision is a product one, not a fix.
+      throw new Error(
+        'ui.menu.* is not implemented: menus are generated from *.menu.ts files, not stored in the database, and the cmsMenu model this was written against does not exist'
+      );
     },
     schema: {
       description: 'List available menus',
@@ -67,54 +61,21 @@ export async function registerUiOperations(): Promise<void> {
   // ui.menu.items - Get menu items
   SML.register('ui.menu.items', {
     handler: async (params, ctx) => {
-      const prisma = global.prisma;
-      if (!prisma) throw new Error('Database not available');
-
-      if (!params.menuId && !params.menuSlug) {
-        throw new Error('Menu ID or slug is required');
-      }
-
-      try {
-        // Find menu
-        const menu = await prisma.cmsMenu.findFirst({
-          where: params.menuId
-            ? { id: params.menuId }
-            : { slug: params.menuSlug }
-        });
-
-        if (!menu) {
-          return { found: false, items: [] };
-        }
-
-        // Get menu items
-        const items = await prisma.cmsMenuItem.findMany({
-          where: { menuId: menu.id },
-          orderBy: [{ parentId: 'asc' }, { position: 'asc' }],
-          select: {
-            id: true,
-            title: true,
-            url: true,
-            icon: true,
-            parentId: true,
-            position: true,
-            target: true
-          }
-        });
-
-        // Build tree structure
-        const buildTree = (parentId: number | null): any[] => {
-          return items
-            .filter(i => i.parentId === parentId)
-            .map(item => ({
-              ...item,
-              children: buildTree(item.id)
-            }));
-        };
-
-        return { found: true, menuId: menu.id, items: buildTree(null) };
-      } catch {
-        return { found: false, items: [] };
-      }
+      // THIS OPERATION CANNOT BE ANSWERED, AND IT USED TO PRETEND OTHERWISE.
+      //
+      // It queried prisma.cmsMenu and prisma.cmsMenuItem. There are no such models: menus in
+      // this engine are generated from *.menu.ts files at build time (see the menu generator and
+      // auto-menu.private.ts), not stored as rows. `prisma.cmsMenu` is undefined, so the call
+      // threw a TypeError - straight into a `catch` that returned an EMPTY LIST with a comment
+      // saying "table might not exist".
+      //
+      // So the registry advertised this to agents and it answered, every time, that the
+      // application has no menus. An agent has no way to tell that apart from an application
+      // that genuinely has none. Refusing is the only honest answer available until somebody
+      // decides where menus should be read from; the decision is a product one, not a fix.
+      throw new Error(
+        'ui.menu.* is not implemented: menus are generated from *.menu.ts files, not stored in the database, and the cmsMenu model this was written against does not exist'
+      );
     },
     schema: {
       description: 'Get menu items as tree',
@@ -164,7 +125,8 @@ export async function registerUiOperations(): Promise<void> {
         return {
           found: true,
           model: params.model,
-          fields: modelInfo.schema.params || {},
+          // OperationSchema IS the schema; there is no nested `.schema` on it.
+          fields: modelInfo.params || {},
           source: 'data.models'
         };
       }
@@ -172,7 +134,7 @@ export async function registerUiOperations(): Promise<void> {
       return {
         found: true,
         model: params.model,
-        fields: opInfo.schema.params || {},
+        fields: opInfo.params || {},
         source: 'actions'
       };
     },
@@ -206,14 +168,18 @@ export async function registerUiOperations(): Promise<void> {
 
       try {
         const routes = await prisma.systemDynamicRoute.findMany({
-          where: params.type ? { type: params.type } : {},
+          // No `type` filter or column: SystemDynamicRoute has no such field, and Prisma
+          // refuses a query naming one. Whatever the caller means by type lives in meta, which is
+          // returned below for them to read.
+          where: {},
           orderBy: { path: 'asc' },
           select: {
             id: true,
             path: true,
-            type: true,
-            handler: true,
-            config: true,
+            meta: true,
+            // `handler` and `config` are not columns on SystemDynamicRoute; a route carries a
+            // component name and its meta, which are what these were reaching for.
+            component: true,
             isActive: true
           }
         });

@@ -44,7 +44,7 @@ export class DynamicRouterService extends BaseService {
 
       // Build tree structure
       const routeMap = new Map();
-      const rootRoutes = [];
+      const rootRoutes: any[] = [];
 
       // First pass: create map of all routes
       routes.forEach(route => {
@@ -76,7 +76,7 @@ export class DynamicRouterService extends BaseService {
    * @param {string} path - Route path to resolve
    * @returns {Promise<Object>} Route data
    */
-  async resolveRoute(path) {
+  async resolveRoute(path: string) {
     this.logger.debug(`[DynamicRouterService] resolveRoute entered with path: ${path}`);
     try {
       this.logger.debug(`[DynamicRouterService] resolveRoute: Calling prisma.systemDynamicRoute.findFirst`);
@@ -104,7 +104,7 @@ export class DynamicRouterService extends BaseService {
    * @param {string} id - Route ID
    * @returns {Promise<Object>} Route data
    */
-  async getRouteById(id) {
+  async getRouteById(id: string) {
     try {
       const route = await this.prisma.systemDynamicRoute.findUnique({
         where: { id }
@@ -126,7 +126,7 @@ export class DynamicRouterService extends BaseService {
    * @param {Object} data - Route data
    * @returns {Promise<Object>} Created route
    */
-  async createRoute(data) {
+  async createRoute(data: any) {
     this.logger.debug(`[DynamicRouterService] createRoute entered with data:`, data);
     try {
       // Convert empty string or undefined to null
@@ -185,7 +185,7 @@ export class DynamicRouterService extends BaseService {
    * @param {Object} data - Updated route data
    * @returns {Promise<Object>} Updated route
    */
-  async updateRoute(id, data) {
+  async updateRoute(id: string, data: any) {
     try {
       // Check if route exists
       const route = await this.prisma.systemDynamicRoute.findUnique({
@@ -241,7 +241,7 @@ export class DynamicRouterService extends BaseService {
    * @param {string} id - Route ID
    * @returns {Promise<Object>} Deleted route
    */
-  async deleteRoute(id) {
+  async deleteRoute(id: string) {
     try {
       // Check if route exists
       const route = await this.prisma.systemDynamicRoute.findUnique({
@@ -275,7 +275,7 @@ export class DynamicRouterService extends BaseService {
    * @param {Object} data - Reorder data with routes array
    * @returns {Promise<Object>} Success status
    */
-  async reorderRoutes(data) {
+  async reorderRoutes(data: { routes: Array<{ id: string; orderIndex: number }> }) {
     try {
       const { routes } = data;
 

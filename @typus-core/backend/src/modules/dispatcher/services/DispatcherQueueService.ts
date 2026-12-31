@@ -4,6 +4,8 @@ import { QueueService } from '@/core/queue/QueueService';
 import { DispatcherQueueUIService } from './DispatcherQueueUIService';
 import { inject } from 'tsyringe';
 import { NotFoundError, BadRequestError } from '@/core/base/BaseError.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
+import { errorInfo } from '@/core/base/errorInfo.js';
 
 // Additional dispatcher-specific types
 export interface PaginatedTasks {
@@ -32,6 +34,17 @@ export interface SystemLoad {
     };
 }
 
+/**
+ * The status column is free text and the UI switches on three values. Anything else used to be
+ * passed straight through, and a status the UI does not know renders as nothing - which reads as
+ * a task that never ran rather than one that ended in a way nobody planned for.
+ */
+function historyStatus(status: string): 'completed' | 'failed' | 'processing' {
+    if (status === 'success' || status === 'completed') return 'completed';
+    if (status === 'processing' || status === 'running') return 'processing';
+    return 'failed';
+}
+
 export interface TaskHistoryItem {
     id: string;
     taskId: string;
@@ -40,6 +53,8 @@ export interface TaskHistoryItem {
     title: string;
     status: 'completed' | 'failed' | 'processing';
     executedAt: string;
+    /** Returned by both readers and never declared until now, so no consumer could rely on it. */
+    finishedAt?: string;
     executionTime?: number;
     error?: string;
     data?: any;
@@ -104,7 +119,9 @@ export class DispatcherQueueService extends BaseService {
      * Delegation: Pause queue
      */
     async pauseQueue(queueKey: string): Promise<boolean> {
-        if (this.queueService.getDriver() !== 'redis') {
+        // await: getDriver() is async, and comparing the Promise to a string is always true - so this
+        // guard fired on every install, Redis included, and pause has never been reachable.
+        if (await this.queueService.getDriver() !== 'redis') {
             throw new BadRequestError('Pause operation is only available for Redis driver');
         }
         return await this.uiService.pauseQueue(queueKey);
@@ -114,7 +131,8 @@ export class DispatcherQueueService extends BaseService {
      * Delegation: Resume queue
      */
     async resumeQueue(queueKey: string): Promise<boolean> {
-        if (this.queueService.getDriver() !== 'redis') {
+        // See pauseQueue: the same missing await, with the same effect.
+        if (await this.queueService.getDriver() !== 'redis') {
             throw new BadRequestError('Resume operation is only available for Redis driver');
         }
         return await this.uiService.resumeQueue(queueKey);
@@ -283,7 +301,10 @@ export class DispatcherQueueService extends BaseService {
      * Get system load statistics
      */
     async getSystemLoad(): Promise<SystemLoad> {
-        const driver = this.queueService.getDriver();
+        // await: without it this is a Promise, and `driver === 'redis'` below has answered false
+        // on every install - so the dashboard reported Redis as disconnected even when it was
+        // the driver in use.
+        const driver = await this.queueService.getDriver();
         const queues = await this.queueService.listQueues({ includeDiscovered: true });
 
         const activeQueues = queues.filter(queue => queue.running > 0 && !queue.paused).length;
@@ -333,9 +354,9 @@ export class DispatcherQueueService extends BaseService {
             };
         } catch (error) {
             this.logger.error('[DispatcherQueueService] Failed to clear queues', {
-                error: error.message
+                error: errorMessage(error)
             });
-            throw new BadRequestError(`Failed to clear queues: ${error.message}`);
+            throw new BadRequestError(`Failed to clear queues: ${errorMessage(error)}`);
         }
     }
 
@@ -358,7 +379,7 @@ export class DispatcherQueueService extends BaseService {
                 // Delete task logic here
                 deletedCount++;
             } catch (error) {
-                this.logger.warn(`Failed to delete task ${taskId}:`, error.message);
+                this.logger.warn(`Failed to delete task ${taskId}:`, errorMessage(error));
             }
         }
 
@@ -388,7 +409,7 @@ export class DispatcherQueueService extends BaseService {
                 // Retry task logic here
                 retriedCount++;
             } catch (error) {
-                this.logger.warn(`Failed to retry task ${taskId}:`, error.message);
+                this.logger.warn(`Failed to retry task ${taskId}:`, errorMessage(error));
             }
         }
 
@@ -402,10 +423,13 @@ export class DispatcherQueueService extends BaseService {
     async getTaskHistoryById(id: string): Promise<TaskHistoryItem> {
         try {
             const history = await this.prisma.dispatcherTaskHistory.findUnique({
-                where: { id: parseInt(id) },
-                include: {
-                    task: { select: { name: true, type: true } }
-                }
+            // NO `include: { task: ... }` HERE. DispatcherTaskHistory has no `task` relation -
+            // it carries a plain taskId column plus taskName and taskType - and Prisma REFUSES
+            // a query naming an unknown relation. Verified against the live client 2026-09-05:
+            // "Invalid `prisma.dispatcherTaskHistory.findFirst()` invocation". So every call
+            // into this method threw, and the endpoint behind it has never worked. The columns
+            // it was falling back to are the ones that hold the answer.
+                where: { id: parseInt(id) }
             });
 
             if (!history) {
@@ -414,15 +438,16 @@ export class DispatcherQueueService extends BaseService {
 
             return {
                 id: history.id.toString(),
-                taskId: history.taskId.toString(),
+                // taskId is nullable: a history row can outlive the task it belonged to.
+                taskId: history.taskId?.toString() ?? '',
                 queueKey: history.queueName || 'database',
-                type: history.taskType || history.task?.type || 'unknown',
-                title: history.taskName || history.task?.name || 'Unknown Task',
-                status: history.status === 'success' ? 'completed' : history.status,
+                type: history.taskType || 'unknown',
+                title: history.taskName || 'Unknown Task',
+                status: historyStatus(history.status),
                 executedAt: history.startedAt.toISOString(),
                 finishedAt: history.finishedAt?.toISOString(),
-                executionTime: history.duration,
-                error: history.error,
+                executionTime: history.duration ?? undefined,
+                error: history.error ?? undefined,
                 data: history.metadata,
                 result: history.result
             };
@@ -444,10 +469,7 @@ export class DispatcherQueueService extends BaseService {
             const history = await this.prisma.dispatcherTaskHistory.findMany({
                 take: limit,
                 skip: offset,
-                orderBy: { startedAt: 'desc' },
-                include: {
-                    task: { select: { name: true, type: true } }
-                }
+                orderBy: { startedAt: 'desc' }
             });
 
             const total = await this.prisma.dispatcherTaskHistory.count();
@@ -456,9 +478,9 @@ export class DispatcherQueueService extends BaseService {
                 id: h?.id?.toString(),
                 taskId: h?.taskId?.toString(),
                 queueKey: h.queueName || 'database',
-                type: h.taskType || h.task?.type || 'unknown',
-                title: h.taskName || h.task?.name || 'Unknown Task',
-                status: h.status === 'success' ? 'completed' : h.status,
+                type: h.taskType || 'unknown',
+                title: h.taskName || 'Unknown Task',
+                status: historyStatus(h.status),
                 executedAt: h.startedAt.toISOString(),
                 finishedAt: h.finishedAt?.toISOString(),
                 executionTime: h.duration,
@@ -630,10 +652,10 @@ export class DispatcherQueueService extends BaseService {
                 clearTimeout(timeoutId);
             }
 
-            if (error.name === 'AbortError') {
+            if (errorInfo(error).name === 'AbortError') {
                 this.logger.error(`Request to dispatcher timed out after ${timeoutMs}ms`);
             } else {
-                this.logger.error(`Failed to fetch schemas from dispatcher: ${error.message}`);
+                this.logger.error(`Failed to fetch schemas from dispatcher: ${errorMessage(error)}`);
             }
 
             // Minimal fallback - return empty schemas instead of mocks to maintain agnostic architecture

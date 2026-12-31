@@ -32,31 +32,67 @@ const themeMap = new Map<ThemeNames, ThemeManifestEntry>(
   themeEntries.map(entry => [entry.name, entry])
 )
 
+/**
+ * Is this a theme this build actually has?
+ *
+ * The manifest is the whole truth here, and it is checked against the ORIGINAL entries rather than
+ * against themeMap, which used to be written to at runtime. index.html links every theme's
+ * stylesheets at build time from the same step that writes auto-themes.json, so a name outside the
+ * manifest has no CSS on the page at all: adopting one cannot produce anything but an unstyled
+ * application.
+ */
+const isKnownTheme = (name: string | null | undefined): name is ThemeNames =>
+  !!name && themeEntries.some(entry => entry.name === name)
+
+/**
+ * Forget the stored preference, leaving resolution to fall through to the deployment's own default.
+ *
+ * WHY THIS EXISTS: logging out used to call setTheme('light-theme') - the engine's stock name,
+ * hardcoded in authStore - which wrote a theme this product may not ship into localStorage as
+ * though the person had chosen it. From then on every visit lost to that value and the
+ * deployment's ui.theme was never consulted again, so the app stayed unstyled until somebody
+ * cleared their site data. The engine cannot know what a product ships; it can only stop having an
+ * opinion.
+ */
+export const clearStoredTheme = (): void => {
+  try {
+    localStorage.removeItem(THEME_KEY)
+  } catch {
+    // A browser refusing localStorage is not a reason to fail a logout.
+  }
+}
+
 // Function to get theme with proper priority order
 async function getInitialTheme(): Promise<ThemeNames> {
   // 🎯 PRIORITY 1: Check window.__ACTIVE_THEME__ (set by backend in HTML)
   if (typeof window !== 'undefined' && (window as any).__ACTIVE_THEME__) {
     const backendTheme = (window as any).__ACTIVE_THEME__ as ThemeNames
-    logger.info('[useTheme] Using theme from backend (window.__ACTIVE_THEME__)', { theme: backendTheme })
 
-    // Dynamically register theme if not in manifest
-    if (!themeMap.has(backendTheme)) {
-      logger.warn('[useTheme] Backend theme not in manifest, registering dynamically', { theme: backendTheme })
-      themeMap.set(backendTheme, {
-        name: backendTheme,
-        title: backendTheme.replace(/-/g, ' '),
-        icon: 'ri:brush-line',
-        type: 'dark'
-      } as ThemeManifestEntry)
+    if (isKnownTheme(backendTheme)) {
+      logger.info('[useTheme] Using theme from backend (window.__ACTIVE_THEME__)', { theme: backendTheme })
+      return backendTheme
     }
 
-    return backendTheme
+    // NOT registered dynamically any more. This used to invent a manifest entry for whatever the
+    // backend named, and the invented theme has no stylesheets in this build - so the page rendered
+    // with no tokens at all and nothing said why.
+    logger.error('[useTheme] The backend named a theme this build does not have; falling through', {
+      theme: backendTheme,
+      available: themeEntries.map(entry => entry.name)
+    })
   }
 
   // 2. Check localStorage (user preference)
-  const storedTheme = localStorage.getItem(THEME_KEY) as ThemeNames
-  if (storedTheme && themeMap.has(storedTheme)) {
+  const storedTheme = localStorage.getItem(THEME_KEY)
+  if (isKnownTheme(storedTheme)) {
     return storedTheme
+  }
+  if (storedTheme) {
+    // THIS IS THE LINE THAT HEALS A BROWSER THAT ALREADY HOLDS A BAD VALUE. Without removing it,
+    // the same check would reject the same value on every future visit and the person would keep
+    // a preference they never expressed, for a theme that does not exist.
+    logger.warn('[useTheme] Stored theme is not in this build; forgetting it', { theme: storedTheme })
+    clearStoredTheme()
   }
 
   // 3. Check database config (skip for cached pages)
@@ -80,7 +116,10 @@ async function getInitialTheme(): Promise<ThemeNames> {
 const currentThemeName = ref<ThemeNames>(fallbackThemeName)
 
 // Initialize theme asynchronously
-getInitialTheme().then(themeName => {
+// Started a microtask later, not while this module is being evaluated: the logger imports useApi, which
+// leads back here, so in the built bundle this line runs before the logger exists. The very first page
+// of a browser without a stored theme then ended in "Cannot access '_' before initialization".
+Promise.resolve().then(getInitialTheme).then(themeName => {
   currentThemeName.value = themeName
 })
 
@@ -124,22 +163,20 @@ export function useTheme() {
   }, { immediate: true })
 
   const setTheme = (name: ThemeNames | string) => {
-    if (themeMap.has(name as ThemeNames)) {
-      currentThemeName.value = name as ThemeNames
-    } else {
-      // 🎯 Accept dynamic themes not in manifest (e.g., custom themes)
-      logger.warn(`⚠️ [Theme] Theme "${name}" not in manifest, registering dynamically`)
-
-      // Dynamically add to themeMap
-      themeMap.set(name as ThemeNames, {
-        name: name as ThemeNames,
-        title: name.replace(/-/g, ' '),
-        icon: 'ri:brush-line',
-        type: 'dark'
-      } as ThemeManifestEntry)
-
-      currentThemeName.value = name as ThemeNames
+    if (!isKnownTheme(name)) {
+      // REFUSED, NOT REGISTERED. This used to invent a manifest entry - a title from the name, a
+      // brush icon, type 'dark' - and adopt it. The invented theme has no stylesheets, because
+      // index.html links them at build time from the same manifest, so every token resolved to
+      // nothing and the application rendered as unstyled text. Worse, the entry made the bogus name
+      // look legitimate to every later reader, including the guard that is supposed to reject it on
+      // the next load. Refusing here is what keeps a bad name from ever reaching storage.
+      logger.error(`[Theme] Refusing to switch to "${name}": this build has no such theme`, {
+        available: themeEntries.map(entry => entry.name)
+      })
+      return
     }
+
+    currentThemeName.value = name
   }
 
   const getThemeIcon = (name: ThemeNames): string => {

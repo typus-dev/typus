@@ -126,9 +126,11 @@ echo "⏳ Waiting 2 seconds for all generation to complete..."
 sleep 2
 
 echo "🗄️ Step 5: Syncing database schema..."
-# Sync database schema on EVERY startup (idempotent)
-# Seed only runs once (controlled by seed_applied flag)
-MANIFEST_PATH="${APP_ROOT}/typus-manifest.json"
+# Sync database schema on EVERY startup (idempotent).
+# The seed decides for itself whether it has already run on this DATABASE; see
+# data/baseline/seed/install-marker.ts. It used to be gated by seed_applied in
+# typus-manifest.json, which is a build artifact: the flag went back to false on every
+# rebuild, and writing it failed silently besides.
 SCHEMA_PATH="${APP_ROOT}/data/prisma/schemas/schema.prisma"
 
 # Wait for database to be ready
@@ -148,41 +150,28 @@ fi
 cd /app
 
 if [ "$SCHEMA_SUCCESS" = "true" ]; then
-  # Check if seed was already applied
-  SEED_APPLIED="false"
-  if [ -f "${MANIFEST_PATH}" ]; then
-    SEED_APPLIED=$(jq -r '.seed_applied // false' "${MANIFEST_PATH}" 2>/dev/null || echo "false")
-  fi
+  # Apply baseline defaults using TypeScript seed (it gates itself on the database)
+  SEED_DIR="${APP_ROOT}/data/baseline/seed"
+  SEED_SCRIPT="${SEED_DIR}/index.ts"
 
-  if [ "$SEED_APPLIED" != "true" ]; then
-    # Apply baseline defaults using TypeScript seed (only once)
-    SEED_DIR="${APP_ROOT}/data/baseline/seed"
-    SEED_SCRIPT="${SEED_DIR}/index.ts"
+  if [ -f "${SEED_SCRIPT}" ]; then
+    echo "🌱 Applying baseline defaults (TypeScript seed)..."
+    export DATABASE_URL="${DATABASE_URL}"
+    export SKIP_DEMO_DATA="${SKIP_DEMO_DATA:-false}"
+    export NODE_PATH="${APP_ROOT}/@typus-core/backend/node_modules:${NODE_PATH}"
 
-    if [ -f "${SEED_SCRIPT}" ]; then
-      echo "🌱 Applying baseline defaults (TypeScript seed)..."
-      export DATABASE_URL="${DATABASE_URL}"
-      export SKIP_DEMO_DATA="${SKIP_DEMO_DATA:-false}"
-      export NODE_PATH="${APP_ROOT}/@typus-core/backend/node_modules:${NODE_PATH}"
+    if npx tsx "${SEED_SCRIPT}" 2>&1; then
+      echo "  ✅ Baseline defaults applied"
 
-      if npx tsx "${SEED_SCRIPT}" 2>&1; then
-        echo "  ✅ Baseline defaults applied"
-
-        # Mark seed as applied
-        if [ -f "${MANIFEST_PATH}" ] && command -v jq >/dev/null 2>&1; then
-          jq '. + {"seed_applied": true, "seed_applied_at": "'$(date -Iseconds)'"}' "${MANIFEST_PATH}" > "${MANIFEST_PATH}.tmp" && mv "${MANIFEST_PATH}.tmp" "${MANIFEST_PATH}"
-          echo "✅ Updated manifest: seed_applied = true"
-        fi
-      else
-        echo "  ❌ Baseline seed failed!"
-        exit 1
-      fi
+      # Nothing to mark here: the seed writes its own marker row, and it writes it only
+      # after a run that finished.
     else
-      echo "  ⚠️  Seed script not found (${SEED_SCRIPT})"
+      echo "  ❌ Baseline seed failed!"
       exit 1
     fi
   else
-    echo "✅ Seed already applied (manifest: seed_applied = true)"
+    echo "  ⚠️  Seed script not found (${SEED_SCRIPT})"
+    exit 1
   fi
 else
   echo "❌ Database schema sync failed!"

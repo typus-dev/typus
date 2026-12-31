@@ -1,3 +1,5 @@
+import type { AuthenticatedUser } from '@/types/authenticated-user.js';
+
 /**
  * System constants and users for internal operations
  */
@@ -12,10 +14,10 @@
  * - ConfigService: Reads from context via getCurrentUser()
  * - Any service that needs system-level DSL access during task execution
  */
-export const TASK_WORKER_USER = {
+export const TASK_WORKER_USER: AuthenticatedUser = {
   id: 0,
   email: 'task_worker@system',
   roles: ['task_worker'],
   isTaskWorker: true,
   abilityRules: [{ action: 'manage', subject: 'all' }]
-} as const;
+};

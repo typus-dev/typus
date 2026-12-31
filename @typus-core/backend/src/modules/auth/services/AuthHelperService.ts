@@ -3,6 +3,7 @@ import { BaseService } from '../../../core/base/BaseService.js';
 import { Service } from '../../../core/decorators/component.js';
 import { Request } from 'express';
 import { Prisma } from '@prisma/client'; // Import Prisma namespace
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 
 // Define the structure for logAuthAttempt data
@@ -46,7 +47,9 @@ export class AuthHelperService extends BaseService {
     /**
      * Reduce a user row to the fields the client is allowed to see.
      */
-    sanitizeUser(user) {
+    // Takes whatever the caller has - a Prisma row, a session user - so `any` is the honest
+    // annotation rather than a shape invented to satisfy the compiler.
+    sanitizeUser(user: any) {
         if (!user) return {};
 
         const out: Record<string, any> = {};
@@ -105,8 +108,8 @@ export class AuthHelperService extends BaseService {
             });
         } catch (error) {
             this.logger.error('[AuthHelperService] Failed to log auth attempt', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 data: {
                     email: data.email,
                     userId: data.user_id,

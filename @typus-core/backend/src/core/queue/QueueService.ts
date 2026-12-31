@@ -11,6 +11,7 @@ import {
 import { QueueAdapterFactory } from './adapters';
 import { QueueEventBus } from './events/QueueEventBus';
 import { container } from 'tsyringe';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Queue Service
@@ -118,7 +119,7 @@ export class QueueService extends BaseService {
       }
     } catch (error) {
       this.logger.error(`[QueueService] Failed to add task to queue ${queueName}`, {
-        error: error.message,
+        error: errorMessage(error),
         taskType: taskData.type
       });
       throw error;
@@ -156,7 +157,7 @@ export class QueueService extends BaseService {
       }
     } catch (error) {
       this.logger.error(`[QueueService] Failed to add tasks to queue ${queueName}`, {
-        error: error.message,
+        error: errorMessage(error),
         count: tasks.length
       });
       throw error;
@@ -178,7 +179,7 @@ export class QueueService extends BaseService {
       return 0;
     } catch (error) {
       this.logger.error(`[QueueService] Failed to get queue length for ${queueName}`, {
-        error: error.message
+        error: errorMessage(error)
       });
       return 0;
     }
@@ -201,7 +202,7 @@ export class QueueService extends BaseService {
       return null;
     } catch (error) {
       this.logger.error(`[QueueService] Failed to pop task from queue ${queueName}`, {
-        error: error.message
+        error: errorMessage(error)
       });
       throw error;
     }

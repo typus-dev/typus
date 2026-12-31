@@ -4,6 +4,7 @@ import { HtmlCacheService } from '@/modules/html-cache/services/HtmlCacheService
 import type { PrismaClient } from '@prisma/client';
 import type { Logger } from '@/core/logger/Logger.js';
 import type { QueueService } from '@/core/queue/QueueService.js';
+import { errorInfo } from '@/core/base/errorInfo.js';
 
 // Type for CmsItem data
 type CmsItemData = {
@@ -166,7 +167,7 @@ export async function afterCreateCmsItemHandler(
   if (categoryIds?.length > 0) {
     logger.debug(`[CmsHooks] Creating category relationships for ${categoryIds.length} categories`);
     await prisma.cmsItemCategory.createMany({
-      data: categoryIds.map(categoryId => ({
+      data: categoryIds.map((categoryId: number) => ({
         itemId: cmsItem.id,
         categoryId: categoryId
       })),
@@ -187,7 +188,10 @@ export async function afterCreateCmsItemHandler(
           name: cmsItem.title || 'CMS Content',
           component: 'ContentDisplay',
           isActive: true,
-          meta: { ...existingRouteByPath.meta, cmsItemId: cmsItem.id, layout: cmsItem.layout }
+          // meta is a Json column: it can hold an array or a scalar as far as its type says, and
+          // spreading either of those would silently produce something that is not the object
+          // this route needs.
+          meta: { ...(existingRouteByPath.meta as Record<string, unknown>), cmsItemId: cmsItem.id, layout: cmsItem.layout }
         });
       } else {
         await dynamicRouterService.createRoute({
@@ -257,16 +261,17 @@ export async function afterUpdateCmsItemHandler(
       try {
         routeForCurrentPath = await dynamicRouterService.resolveRoute(currentSitePath);
       } catch (error) {
-        if (error.name !== 'NotFoundError') throw error;
+        if (errorInfo(error).name !== 'NotFoundError') throw error;
       }
 
       if (routeForCurrentPath) {
-        if (routeForCurrentPath.meta?.cmsItemId === cmsItemId || !routeForCurrentPath.meta?.cmsItemId) {
+        const currentMeta = routeForCurrentPath.meta as Record<string, unknown> | null;
+        if (currentMeta?.cmsItemId === cmsItemId || !currentMeta?.cmsItemId) {
           await dynamicRouterService.updateRoute(routeForCurrentPath.id, {
             name: cmsItem.title || 'CMS Content',
             component: 'ContentDisplay',
             isActive: true,
-            meta: { ...routeForCurrentPath.meta, cmsItemId: cmsItemId, layout: cmsItem.layout }
+            meta: { ...(routeForCurrentPath.meta as Record<string, unknown>), cmsItemId: cmsItemId, layout: cmsItem.layout }
           });
           logger.info(`[CmsHooks] Updated dynamic route ID ${routeForCurrentPath.id} for CmsItem ${cmsItemId}`);
         } else {
@@ -304,7 +309,7 @@ export async function afterUpdateCmsItemHandler(
     
     if (categoryIds.length > 0) {
       await prisma.cmsItemCategory.createMany({
-        data: categoryIds.map(categoryId => ({
+        data: categoryIds.map((categoryId: number) => ({
           itemId: cmsItemId,
           categoryId: categoryId
         }))
@@ -379,7 +384,7 @@ export async function afterDeleteCmsItemHandler(
             logger.info(`[CmsHooks] Deleted dynamic route by path fallback for ${cmsItem.sitePath}`);
           }
         } catch (error) {
-          if (error.name !== 'NotFoundError') throw error;
+          if (errorInfo(error).name !== 'NotFoundError') throw error;
         }
       }
 

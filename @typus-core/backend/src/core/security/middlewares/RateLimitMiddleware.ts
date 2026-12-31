@@ -110,7 +110,9 @@ export class RateLimitMiddleware extends BaseMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
     // Account creation / mail sending is checked FIRST and always by IP: these routes are reached
     // without a token, and presenting one must not buy a laxer bucket on a route that mints accounts.
-    if (RateLimitMiddleware.ACCOUNT_PATHS.some(p => req.path.endsWith(p))) {
+    // The router also takes /auth/signup/ and /AUTH/Signup, so the comparison does too.
+    const path = req.path.toLowerCase().replace(/\/+$/, '');
+    if (RateLimitMiddleware.ACCOUNT_PATHS.some(p => path.endsWith(p))) {
       return this.accountLimiter(req, res, next);
     }
 

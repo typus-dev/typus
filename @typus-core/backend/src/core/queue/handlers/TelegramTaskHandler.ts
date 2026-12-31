@@ -3,6 +3,7 @@ import { BaseTaskHandler } from './BaseTaskHandler';
 import { TaskSchema } from '../interfaces';
 import { ConfigService } from '@/modules/system/services/ConfigService';
 import { inject } from 'tsyringe';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Telegram notification task handler for STARTER profile
@@ -160,7 +161,7 @@ export class TelegramTaskHandler extends BaseTaskHandler {
       };
     } catch (error) {
       this.logger.error('[TelegramTaskHandler] Failed to send Telegram notification', {
-        error: error.message,
+        error: errorMessage(error),
         chat_id: data.chat_id
       });
       throw error;

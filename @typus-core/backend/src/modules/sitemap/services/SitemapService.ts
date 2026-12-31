@@ -18,7 +18,9 @@ import path from 'path';
  */
 @injectable()
 export class SitemapService extends BaseService {
-  private frontendUrl: string;
+  // May genuinely be unset: nothing requires FRONTEND_URL at boot, and the reader below already
+  // handles its absence.
+  private frontendUrl: string | undefined;
   private baseUrl: string;
   private sitemapPath: string;
 

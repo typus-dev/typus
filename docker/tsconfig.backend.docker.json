@@ -9,7 +9,7 @@
       "@typus-core/backend/*": ["@typus-core/backend/src/*"],
       "@typus-core/shared/*": ["@typus-core/shared/*"],
       "@custom/*": ["custom/*"],
-      "@prisma/client": ["generated/client"]
+      "@prisma/client": ["data/prisma/generated/client"]
     },
     "outDir": "@typus-core/backend/dist",
     "rootDir": ".",
@@ -41,7 +41,7 @@
       "@typus-core/backend/*": ["@typus-core/backend/src/*"],
       "@typus-core/shared/*": ["@typus-core/shared/*"],
       "@custom/*": ["custom/*"],
-      "@prisma/client": ["generated/client"]
+      "@prisma/client": ["data/prisma/generated/client"]
     }
   },
   "include": [

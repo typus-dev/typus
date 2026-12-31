@@ -30,8 +30,10 @@ fix_file_perms() {
 fix_path_perms /app/storage
 fix_path_perms /app/logs
 
-# Allow backend to update manifest flags (migrations_applied, etc) without making /app writable.
-fix_file_perms /app/typus-manifest.json
+# typus-manifest.json is NOT made writable on purpose. It is the release stamp - version,
+# build_number, release_id - and nothing writes to it at runtime any more. Install state that
+# used to be kept there now lives in the database, because a file in the image cannot answer
+# "has this database been seeded" and answered it wrong on every rebuild.
 
 # Backend logger expects this directory; ensure it exists and is writable for appuser/appgroup.
 mkdir -p /app/@typus-core/backend/logs 2>/dev/null || true

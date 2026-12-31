@@ -48,7 +48,8 @@ docker compose up -d --build
 
 # Open
 # http://localhost:3000
-# admin@localhost / admin12345
+# Sign in as admin@localhost. The first start prints its password once:
+docker compose logs typus_lite | grep -A 5 "GENERATED ADMIN"
 ```
 
 **That's it.** No external database required outside Docker.

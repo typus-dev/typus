@@ -24,6 +24,26 @@ const EXCLUDED_METHODS = [
   'constructor'
 ];
 
+/**
+ * The machine-readable code for an HTTP status, for callers that gave a status and no code.
+ *
+ * Deliberately small: it covers the statuses this engine actually answers with, and anything else
+ * says so plainly rather than being dressed up as a known kind of failure.
+ */
+function statusCode(status: number): string {
+  switch (status) {
+    case 400: return 'BAD_REQUEST';
+    case 401: return 'UNAUTHORIZED';
+    case 403: return 'FORBIDDEN';
+    case 404: return 'NOT_FOUND';
+    case 409: return 'CONFLICT';
+    case 422: return 'UNPROCESSABLE_ENTITY';
+    case 429: return 'TOO_MANY_REQUESTS';
+    case 500: return 'INTERNAL_ERROR';
+    default: return `HTTP_${status}`;
+  }
+}
+
 export abstract class BaseController extends CoreBase {
   protected hasValidationSchemas: boolean;
   protected prisma: any;
@@ -43,8 +63,12 @@ export abstract class BaseController extends CoreBase {
 
     // Create proxy to automatically wrap controller methods
     return new Proxy(this, {
-      get: (target, prop) => {
-        const value = target[prop];
+      get: (target, prop, receiver) => {
+        // Reflect.get instead of target[prop]: indexing a class by a string|symbol has no signature
+        // to satisfy, so it was an implicit any and every wrapped method lost its type on the way
+        // through the proxy. Declaring the result unknown forces the typeof check below to be the
+        // thing that decides it is callable - which it already was, just without anyone checking.
+        const value: unknown = Reflect.get(target, prop, receiver);
         const propName = String(prop);
 
 
@@ -54,14 +78,14 @@ export abstract class BaseController extends CoreBase {
             try {
               // Debug middleware context and user state
               const expected = value.length;
-              const hasUserBefore = !!(req.user as any)?.id;
+              const hasUserBefore = !!req.user?.id;
               const currentContextUser = this.getCurrentUser()?.id;
 
               this.logger.debug(`[${this.className}] Proxy method: ${propName}`, {
                 expectedParams: expected,
                 callArgsLength: expected >= 3 ? 3 : 2,
-                userIdBefore: (req.user as any)?.id || null,
-                userEmail: (req.user as any)?.email || null,
+                userIdBefore: req.user?.id || null,
+                userEmail: req.user?.email || null,
                 contextUserId: currentContextUser || null,
                 methodSignature: `(${expected < 3 ? 'req,res' : 'req,res,next'})`
               });
@@ -155,13 +179,28 @@ export abstract class BaseController extends CoreBase {
   protected error(
     res: Response,
     message: string,
-    code: string = 'INTERNAL_ERROR',
+    codeOrStatus: string | number = 'INTERNAL_ERROR',
     status: number = 500
   ): Response {
+    // WHY THE THIRD ARGUMENT ACCEPTS A NUMBER.
+    //
+    // The parameters are (message, code, status), and 37 call sites across the engine call this as
+    // `this.error(res, 'Access to this config key is not allowed', 403)` - putting the HTTP status
+    // where the CODE goes. The status then fell back to its default, so every one of those
+    // endpoints answered 500 with `code: 403` in the body: a client error reported as a server
+    // failure, on 12 of them (400, 401, 403, 404) and a redundant 500 on the other 25.
+    //
+    // Nothing said anything, because both parameters were optional and a number is a perfectly good
+    // value for an untyped `code`. Rewriting 37 call sites would mean inventing a machine-readable
+    // code for each by hand; a number in that position has exactly one possible meaning, so it is
+    // read as the status and the code is derived from it.
+    const resolvedStatus = typeof codeOrStatus === 'number' ? codeOrStatus : status;
+    const code = typeof codeOrStatus === 'number' ? statusCode(codeOrStatus) : codeOrStatus;
+
     this.logger.error(`[Base:${this.className}] Error: ${message}`, { code });
 
-    return res.status(status).json({
-      status,
+    return res.status(resolvedStatus).json({
+      status: resolvedStatus,
       data: null,
       error: {
         message,

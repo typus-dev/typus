@@ -5,6 +5,7 @@ import { Controller } from '@/core/decorators/component.js';
 import { ConfigService } from '../services/ConfigService.js';
 import { TelegramTestService } from '../services/TelegramTestService.js';
 import { EmailProviderFactory } from '@/modules/email/providers/EmailProviderFactory.js';
+import { requireUser } from '@/core/security/requireUser.js';
 
 /**
  * ConfigController - Public access to system configuration
@@ -28,7 +29,9 @@ export class ConfigController extends BaseController {
    *
    * NEVER returns CRITICAL values (DATABASE_URL, JWT_SECRET, etc.)
    */
-  async getPublicConfig(req: Request, res: Response): Promise<void> {
+  // Returns the Response, because that is what this.success and this.error hand back and what
+  // every branch here returns.
+  async getPublicConfig(req: Request, res: Response): Promise<Response | void> {
     try {
       const category = req.query.category as string | undefined;
       const isAuthenticated = req.user && req.user.id;
@@ -54,7 +57,10 @@ export class ConfigController extends BaseController {
       if (isAuthenticated) {
         // Authenticated user: get all configs (public + system)
         this.logger.debug('[ConfigController] Authenticated user - fetching all configs');
-        config = await this.configService.getAllConfigs(req.user.id, req.user.ability);
+        // Guarded above by `isAuthenticated`, but that check does not narrow the optional;
+        // requireUser both narrows it and answers 401 if the guard is ever not there.
+        const caller = requireUser(req);
+        config = await this.configService.getAllConfigs(caller.id, caller.ability);
       } else {
         // Anonymous user: get only public configs
         this.logger.debug('[ConfigController] Anonymous user - fetching public configs only');
@@ -71,7 +77,7 @@ export class ConfigController extends BaseController {
   /**
    * Get specific config value by key (must be public)
    */
-  async getConfigByKey(req: Request, res: Response): Promise<void> {
+  async getConfigByKey(req: Request, res: Response): Promise<Response | void> {
     try {
       const { key } = req.params;
 
@@ -105,7 +111,7 @@ export class ConfigController extends BaseController {
    * Test Telegram Bot connection
    * Validates bot token and sends test message if chat_id is configured
    */
-  async testTelegramConnection(req: Request, res: Response): Promise<void> {
+  async testTelegramConnection(req: Request, res: Response): Promise<Response | void> {
     try {
       this.logger.info('[ConfigController] Testing Telegram connection...', {
         userId: req.user?.id || 'anonymous'
@@ -128,7 +134,7 @@ export class ConfigController extends BaseController {
    * Test Email configuration
    * Sends a test email to verify email provider settings
    */
-  async testEmailConnection(req: Request, res: Response): Promise<void> {
+  async testEmailConnection(req: Request, res: Response): Promise<Response | void> {
     try {
       const { recipient, config } = req.body;
 

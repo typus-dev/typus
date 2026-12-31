@@ -9,6 +9,8 @@ import { loggers } from 'winston';
 import 'reflect-metadata';
 import { env } from '@/config/env.config.js';
 import { modulesConfig } from '@/config/modules.config.js';
+import type { ITaskExecutor } from '@/core/queue/interfaces/ITaskExecutor.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 // Get current directory path for ES Modules
 const __filename = fileURLToPath(import.meta.url);
@@ -86,7 +88,7 @@ export class ModuleLoader {
           }
         });
       } catch (error) {
-        global.logger.warn(`[ModuleLoader] Cannot read directory ${dir}: ${error.message}`);
+        global.logger.warn(`[ModuleLoader] Cannot read directory ${dir}: ${errorMessage(error)}`);
       }
     };
 
@@ -100,7 +102,7 @@ export class ModuleLoader {
    * @param stats Application startup statistics
    * @returns Array of loaded core module instances
    */
-  static async loadCoreModules(app: ExpressApp, stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  static async loadCoreModules(app: ExpressApp, stats: LoadStats) {
 
 
     // =================================================================
@@ -147,8 +149,8 @@ export class ModuleLoader {
           global.logger.info(`[ModuleLoader] Registered routes for core module ${moduleInstance.constructor.name} at ${basePath}`);
 
           const routesTable = router.stack
-            .filter(r => r.route)
-            .map(r => {
+            .filter((r: any) => r.route)
+            .map((r: any) => {
               const methods = Object.keys(r.route.methods).map(m => m.toUpperCase()).join(', ');
               return {
                 Method: methods,
@@ -167,7 +169,7 @@ export class ModuleLoader {
         global.logger.error(`[ModuleLoader] Failed to load core module in directory ${coreDir}:`, error);
 
         if (!modulesConfig.ignoreLoadErrors) {
-          throw new Error(`Failed to load core module ${coreDir}: ${error.message}`);
+          throw new Error(`Failed to load core module ${coreDir}: ${errorMessage(error)}`);
         }
       }
     }
@@ -181,7 +183,7 @@ export class ModuleLoader {
    * @param stats Application startup statistics
    * @returns Array of loaded module instances
    */
-  static async loadModules(app: ExpressApp, stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  static async loadModules(app: ExpressApp, stats: LoadStats) {
     const moduleDirectoriesToLoad: string[] = [];
 
     // =================================================================
@@ -247,8 +249,8 @@ export class ModuleLoader {
           global.logger.info(`[ModuleLoader] Registered routes for ${moduleInstance.constructor.name} at ${basePath}`);
 
           const routesTable = router.stack
-            .filter(r => r.route)
-            .map(r => {
+            .filter((r: any) => r.route)
+            .map((r: any) => {
               const methods = Object.keys(r.route.methods).map(m => m.toUpperCase()).join(', ');
               return {
                 Method: methods,
@@ -267,7 +269,7 @@ export class ModuleLoader {
         global.logger.error(`[ModuleLoader] Failed to load module in directory ${moduleDir}:`, error);
 
         if (!modulesConfig.ignoreLoadErrors) {
-          throw new Error(`Failed to load module ${moduleName}: ${error.message}`);
+          throw new Error(`Failed to load module ${moduleName}: ${errorMessage(error)}`);
         }
       }
     }
@@ -281,7 +283,7 @@ export class ModuleLoader {
    * @param stats Application startup statistics
    * @returns Module instance or null if no valid module found
    */
-  private static async loadModuleFromDirectory(moduleDir: string, stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  private static async loadModuleFromDirectory(moduleDir: string, stats: LoadStats) {
     global.logger.info(`[ModuleLoader] Loading module from directory: ${moduleDir}`);
     const folder = path.basename(moduleDir);
 
@@ -306,6 +308,9 @@ export class ModuleLoader {
 
       const absoluteModulePath = path.resolve(modulePath);
       if (!fs.existsSync(absoluteModulePath)) {
+        // Named, not just logged: this method returns null on failure and the caller's `continue`
+        // then loses it entirely, so without this the summary reports a healthy boot.
+        recordFailure(stats, `module ${folder}`, new Error(`module file not found: ${absoluteModulePath}`));
         global.logger.error(`[ModuleLoader] File not found at expected path: ${absoluteModulePath}`);
         if (!modulesConfig.ignoreLoadErrors) {
           throw new Error(`Module file not found: ${absoluteModulePath}`);
@@ -318,7 +323,13 @@ export class ModuleLoader {
       global.logger.debug(`[ModuleLoader] Dynamic import result keys: ${Object.keys(module).join(', ')}`);
       global.logger.debug(`[ModuleLoader] Module imported successfully from ${moduleRelativePath}`);
     } catch (error) {
-      global.logger.error(`[ModuleLoader] Failed to import module from ${moduleRelativePath}: ${error?.stack || error?.message || error}`);
+      // Anything that fails to load gets named in the startup summary. It did not, here:
+      // this catch returns null, loadModules() answers `if (!moduleInstance) continue`, and its own
+      // catch never runs - so a module with a broken import produced a boot reporting zero errors
+      // and a 404 on everything the module owned. Proven on the stand 2026-09-05 with a planted
+      // module: 34 loaded, 0 errors, one ERROR line a thousand lines up the log.
+      recordFailure(stats, `module ${folder}`, error);
+      global.logger.error(`[ModuleLoader] Failed to import module from ${moduleRelativePath}: ${errorInfo(error).stack || errorMessage(error)}`);
 
       if (!modulesConfig.ignoreLoadErrors) {
         throw error;
@@ -369,7 +380,7 @@ export class ModuleLoader {
    * @param moduleDir Directory containing the module
    * @param stats Application startup statistics
    */
-  private static async loadModuleComponents(moduleDir: string, stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  private static async loadModuleComponents(moduleDir: string, stats: LoadStats) {
     const folder = path.basename(moduleDir);
 
     global.logger.debug(`[ModuleLoader] Loading components from module directory: ${folder}`);
@@ -396,11 +407,11 @@ export class ModuleLoader {
 
           await import(componentFileUrl);
         } catch (error) {
-          stats.errors++;
+          recordFailure(stats, `component ${file} (module ${path.basename(moduleDir)})`, error);
           global.logger.error(`[ModuleLoader] Failed to load component ${file}:`, error);
 
           if (!modulesConfig.ignoreLoadErrors) {
-            throw new Error(`Failed to load component ${file}: ${error.message}`);
+            throw new Error(`Failed to load component ${file}: ${errorMessage(error)}`);
           }
         }
       }
@@ -413,7 +424,7 @@ export class ModuleLoader {
    * @param stats Application startup statistics
    * @returns Array of loaded plugin module instances
    */
-  static async loadPluginModules(app: ExpressApp, stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  static async loadPluginModules(app: ExpressApp, stats: LoadStats) {
     // Plugins are at same level as src/ directory
     const pluginsBaseDir = path.join(__dirname, '..', '..', '..', 'plugins');
 
@@ -471,8 +482,8 @@ export class ModuleLoader {
             global.logger.info(`[ModuleLoader] ✅ Registered plugin module ${moduleInstance.constructor.name} at ${basePath}`);
 
             const routesTable = router.stack
-              .filter(r => r.route)
-              .map(r => {
+              .filter((r: any) => r.route)
+              .map((r: any) => {
                 const methods = Object.keys(r.route.methods).map(m => m.toUpperCase()).join(', ');
                 return {
                   Method: methods,
@@ -487,11 +498,11 @@ export class ModuleLoader {
 
           loadedModules.push(moduleInstance);
         } catch (error) {
-          stats.errors++;
+          recordFailure(stats, `plugin ${pluginName}`, error);
           global.logger.error(`[ModuleLoader] Failed to load plugin module ${pluginName}:`, error);
 
           if (!modulesConfig.ignoreLoadErrors) {
-            throw new Error(`Failed to load plugin module ${pluginName}: ${error.message}`);
+            throw new Error(`Failed to load plugin module ${pluginName}: ${errorMessage(error)}`);
           }
         }
       }
@@ -507,7 +518,7 @@ export class ModuleLoader {
    * Registers handlers in TaskHandlerRegistry using DI container
    * @param stats Application startup statistics
    */
-  static async loadPluginWorkers(stats: { modulesLoaded: number; warnings: number; errors: number }) {
+  static async loadPluginWorkers(stats: LoadStats) {
     const pluginsBaseDir = path.join(__dirname, '..', '..', '..', 'plugins');
 
     if (!fs.existsSync(pluginsBaseDir)) {
@@ -570,7 +581,7 @@ export class ModuleLoader {
    */
   private static async loadPluginWorkersFromDir(
     pluginDir: string,
-    stats: { modulesLoaded: number; warnings: number; errors: number }
+    stats: LoadStats
   ): Promise<number> {
     const pluginName = path.basename(pluginDir);
     const workersHandlersDir = path.join(pluginDir, 'workers', 'handlers');
@@ -637,7 +648,10 @@ export class ModuleLoader {
               const { TaskHandlerRegistry } = await import('@/core/queue/handlers/TaskHandlerRegistry.js');
 
               // Register handler in TaskHandlerRegistry
-              TaskHandlerRegistry.register(handlerInstance);
+              // The instance comes out of a dynamic import, so it is unknown until something
+              // checks it. The decorator check above is what decided this is a handler, and
+              // the cast records that this is the claim being trusted.
+              TaskHandlerRegistry.register(handlerInstance as ITaskExecutor);
 
               global.logger.info(`[ModuleLoader] ✅ Registered plugin handler: ${exportName} from ${pluginName}`);
               registeredCount++;
@@ -647,7 +661,7 @@ export class ModuleLoader {
               global.logger.error(`[ModuleLoader] Failed to register handler ${exportName} from ${pluginName}:`, error);
 
               if (!modulesConfig.ignoreLoadErrors) {
-                throw new Error(`Failed to register handler ${exportName} from ${pluginName}: ${error.message}`);
+                throw new Error(`Failed to register handler ${exportName} from ${pluginName}: ${errorMessage(error)}`);
               }
             }
           } else {
@@ -659,7 +673,7 @@ export class ModuleLoader {
         global.logger.error(`[ModuleLoader] Failed to load handler file ${handlerFileName} from ${pluginName}:`, error);
 
         if (!modulesConfig.ignoreLoadErrors) {
-          throw new Error(`Failed to load handler file ${handlerFileName} from ${pluginName}: ${error.message}`);
+          throw new Error(`Failed to load handler file ${handlerFileName} from ${pluginName}: ${errorMessage(error)}`);
         }
       }
     }

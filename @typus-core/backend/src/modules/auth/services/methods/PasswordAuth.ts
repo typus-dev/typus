@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import { BaseService } from '../../../../core/base/BaseService.js';
 import { TwoFactorAuth } from './TwoFactorAuth.js';
 import { TWO_FACTOR_METHODS, TWO_FACTOR_MESSAGES, TOKEN_EXPIRATION, AUTH_ERRORS, AUTH_SUCCESS } from '../../constants.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Password-based authentication method
@@ -54,6 +55,8 @@ export class PasswordAuth extends BaseService implements IAuthMethod {
 
     if (!user) {
       this.logger.error('[PasswordAuth] User not found', { email });
+      // As long as for a real account: the time told who has one. The hash is of a random word.
+      await bcrypt.compare(password, '$2b$10$O.vjQJrRsl9SJ.mxdjCUyOXiWfsOU3hiwCmMQZei3a9TAQTKgWUFi');
       throw new UnauthorizedError('Invalid credentials');
     }
 
@@ -61,6 +64,18 @@ export class PasswordAuth extends BaseService implements IAuthMethod {
 
     // Verify password
     this.logger.debug('[PasswordAuth] Verifying password', { userId: user.id });
+    // A request can arrive without a password at all - the field is optional on AuthRequest -
+    // and bcrypt.compare throws on undefined rather than answering false.
+    if (!password) {
+      throw new UnauthorizedError('Invalid credentials');
+    }
+    // The column is nullable: an account created through an OAuth strategy has no password at
+    // all, and bcrypt.compare throws on null instead of answering false. No stored password
+    // means no password login.
+    if (!user.password) {
+      this.logger.error('[PasswordAuth] Account has no password set', { email });
+      throw new UnauthorizedError('Invalid credentials');
+    }
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       this.logger.error('[PasswordAuth] Invalid password', { email });
@@ -96,7 +111,8 @@ export class PasswordAuth extends BaseService implements IAuthMethod {
       );
 
       // If email 2FA is enabled, generate and send verification code
-      if (user.twoFactorMethod.toLowerCase() === TWO_FACTOR_METHODS.EMAIL) {
+      // twoFactorMethod is nullable; reaching here with it null would throw inside toLowerCase().
+      if (user.twoFactorMethod?.toLowerCase() === TWO_FACTOR_METHODS.EMAIL) {
         try {
           this.logger.info('[PasswordAuth] Email 2FA detected, generating verification code', { userId: user.id });
           
@@ -110,8 +126,8 @@ export class PasswordAuth extends BaseService implements IAuthMethod {
         } catch (error) {
           this.logger.error('[PasswordAuth] Failed to generate and send email verification code', { 
             userId: user.id, 
-            error: error.message,
-            stack: error.stack
+            error: errorMessage(error),
+            stack: errorInfo(error).stack
           });
           
           // Continue with login flow, the user will see an error when trying to verify
@@ -124,9 +140,9 @@ export class PasswordAuth extends BaseService implements IAuthMethod {
         user: null,
         accessToken: null,
         refreshToken: null,
-        method: user.twoFactorMethod,
+        method: user.twoFactorMethod ?? undefined,
         tempToken,
-        message: user.twoFactorMethod.toLowerCase() === TWO_FACTOR_METHODS.EMAIL 
+        message: user.twoFactorMethod?.toLowerCase() === TWO_FACTOR_METHODS.EMAIL
           ? TWO_FACTOR_MESSAGES.EMAIL
           : TWO_FACTOR_MESSAGES.APP,
         twoFactorType: user.twoFactorMethod // Add this to ensure the frontend knows the 2FA type

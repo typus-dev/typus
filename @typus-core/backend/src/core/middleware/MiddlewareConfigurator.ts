@@ -1,8 +1,7 @@
 // src/core/middleware/MiddlewareConfigurator.ts
-import { Express, Application as ExpressApp } from 'express';
+import express, { Application as ExpressApp } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import bodyParser from 'body-parser';
 import { ContextManager } from '@/core/context/ContextManager.js';
 import { Logger } from '@/core/logger/Logger.js';
 import { ILogger } from '@/core/logger/ILogger.js';
@@ -44,8 +43,8 @@ export class MiddlewareConfigurator {
     this.logger.info(`[MiddlewareConfigurator] Setting max request size to ${maxRequestSize}`);
 
     // Body parsing middleware with size limit
-    this.app.use(bodyParser.json({ limit: maxRequestSize }));
-    this.app.use(bodyParser.urlencoded({ extended: true, limit: maxRequestSize }));
+    this.app.use(express.json({ limit: maxRequestSize }));
+    this.app.use(express.urlencoded({ extended: true, limit: maxRequestSize }));
 
     // Context middleware
     this.app.use(ContextManager.getInstance().middleware());

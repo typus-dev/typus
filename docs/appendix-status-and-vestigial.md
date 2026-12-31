@@ -63,9 +63,8 @@ public pages must be fast and crawlable, take that route before you take the cac
 `pnpm guard:theme` fails the build if they try. Read the type for understanding; do not revive
 the pattern. Chapter 22.
 
-**The theme token map and its scripts.** `generate-theme-classes.ts` and
-`apply-theme-token-migration.ts` both need `work-log/themes/theme-token-map.json`, which is not
-in the tree, and throw immediately. `compile-theme-css.ts` expects a per-theme file layout that
+**The theme token map and its script.** `generate-theme-classes.ts` needs
+`work-log/themes/theme-token-map.json`, which is not in the tree, and throws immediately. `compile-theme-css.ts` expects a per-theme file layout that
 shipped themes do not use. Chapter 22.
 
 **The workspace-root `docs/`.** Forty-two files, deleted in October 2025. They predate the

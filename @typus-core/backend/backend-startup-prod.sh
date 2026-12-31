@@ -152,7 +152,8 @@ echo "✅ Prisma client verified"
 echo "📂 Client size: $(du -sh ${PRISMA_CLIENT_DIR} | cut -f1)"
 
 # Run database migrations on first startup
-MANIFEST_PATH="${APP_ROOT}/typus-manifest.json"
+# typus-manifest.json is the release stamp (version, build_number, release_id) and is READ-ONLY
+# to this script. Install state lives in the database - see the block below.
 SCHEMA_PATH="${APP_ROOT}/data/prisma/schemas/schema.prisma"
 
 # HOW THIS INSTALL APPLIES ITS SCHEMA.
@@ -161,8 +162,9 @@ SCHEMA_PATH="${APP_ROOT}/data/prisma/schemas/schema.prisma"
 #            "Declare a model, restart, get a table" -- the promise the engine is built around.
 #            It can drop a column that no longer exists in a model, which is why it is not the
 #            default and must not be the choice on a database with data you care about.
-#   migrate  (default, and what this script has always done) only migration FILES are applied, and
-#            only once, gated by migrations_applied in the manifest.
+#   migrate  (default, and what this script has always done) only migration FILES are applied.
+#            `prisma migrate deploy` skips what is already applied, so this runs at every start
+#            and is not gated by anything (it used to be, badly - see below).
 #   none     nothing is applied; you run prisma yourself.
 #
 # WHY THIS EXISTS: docker-compose.local.yml -- the "clone and docker compose up" profile everyone
@@ -201,81 +203,66 @@ else
   echo "   get a table; write a migration, or set DB_SCHEMA_SYNC=push on a development database."
 fi
 
-# Check if migrations already applied (from manifest)
-if [ -f "${MANIFEST_PATH}" ]; then
-  MIGRATIONS_APPLIED=$(cat "${MANIFEST_PATH}" | grep -o '"migrations_applied"[[:space:]]*:[[:space:]]*true' || echo "")
+# APPLYING SCHEMA AND DEFAULTS. Each step decides for itself whether it has work to do.
+#
+# WHAT THIS REPLACED, AND WHY. Both steps used to sit behind
+# `migrations_applied` in typus-manifest.json, and that gate never closed. The manifest is copied
+# into the image owned by root while this process runs as appuser, so the write failed with
+# Permission denied; the failure was swallowed and a tick was printed regardless; and the manifest
+# is a BUILD artifact - version, build_number, release_id, read by LayoutTemplateService - so every
+# rebuild shipped the flag back to false anyway. Result: an install years old ran the full baseline
+# seed on every single container start, and the seed writes DEFAULTS. One install lost the same backup
+# retention setting three times in one day and read it as a broken admin UI.
+#
+# The gate is gone rather than repaired, because a file on this filesystem cannot answer the
+# question it was asked. "Has this database been migrated and seeded" is a fact about the DATABASE:
+# a fresh container against an old database must not seed, an old container against an empty one
+# must. So each step now asks the database:
+#
+#   prisma migrate deploy   idempotent by design - it applies pending migrations and skips applied
+#                           ones - so it is safe to run at every start and needs no flag.
+#   the baseline seed       gates itself on a marker row (system.config, install.baseline_seeded),
+#                           see data/baseline/seed/install-marker.ts.
+#
+# The manifest is left alone from here on. It is the release stamp and nothing writes to it.
+echo "⏳ Waiting for database connection..."
+sleep 3
 
-  if [ -z "${MIGRATIONS_APPLIED}" ]; then
-    echo "🔄 First startup detected - running database migrations..."
-
-    # Wait for database to be ready
-    echo "⏳ Waiting for database connection..."
-    sleep 3
-
-    # The schema itself was already handled above, according to DB_SCHEMA_SYNC. What is left here
-    # is the part that genuinely belongs to a first start: the baseline seed.
-    if [ "${DB_SCHEMA_SYNC}" != "migrate" ]; then
-      echo "✅ Schema already applied above (DB_SCHEMA_SYNC=${DB_SCHEMA_SYNC})"
-    else
-      if npx prisma migrate deploy --schema="${SCHEMA_PATH}"; then
-        echo "✅ Database migrations applied successfully"
-      else
-        echo "❌ Database migrations failed!"
-        echo "💡 To retry migrations:"
-        echo "   1. Fix database connection issue"
-        echo "   2. Restart backend container (migrations_applied is still false)"
-        exit 1
-      fi
-    fi
-
-    # Apply baseline defaults using TypeScript seed (works for all databases)
-    SEED_DIR="${APP_ROOT}/data/baseline/seed"
-    SEED_SCRIPT="${SEED_DIR}/index.ts"
-
-    if [ -f "${SEED_SCRIPT}" ]; then
-      echo "🌱 Applying baseline defaults (TypeScript seed)..."
-
-      # Export DATABASE_URL for Prisma seed
-      export DATABASE_URL="${DATABASE_URL}"
-
-      # Export SKIP_DEMO_DATA flag
-      export SKIP_DEMO_DATA="${SKIP_DEMO_DATA:-false}"
-
-      # Set NODE_PATH to backend node_modules (where Prisma Client is installed)
-      export NODE_PATH="${APP_ROOT}/@typus-core/backend/node_modules:${NODE_PATH}"
-
-      # Run seed using npx tsx
-      if npx tsx "${SEED_SCRIPT}" 2>&1; then
-        echo "  ✅ Baseline defaults applied"
-      else
-        echo "  ❌ Baseline seed failed!"
-        exit 1
-      fi
-    else
-      echo "  ⚠️  Seed script not found (${SEED_SCRIPT})"
-      echo "  💡 Expected: data/baseline/seed/index.ts"
-      exit 1
-    fi
-
-    # Mark migrations as successfully completed (prevents re-run on restart)
-    if command -v jq >/dev/null 2>&1; then
-      # Use jq: delete ALL old migration keys first to avoid duplicates, then add new values
-      tmp_manifest="$(mktemp /tmp/typus-manifest.XXXXXX)"
-      jq 'del(.migrations_applied, .migrations_applied_at, .migrations_started_at, .migrations_completed_at) | . + {"migrations_applied": true, "migrations_completed_at": "'$(date -Iseconds)'"}' "${MANIFEST_PATH}" > "${tmp_manifest}" && mv "${tmp_manifest}" "${MANIFEST_PATH}"
-      echo "✅ Updated manifest: migrations_applied = true"
-    else
-      # Fallback: sed (remove ALL old migration entries first if they exist)
-      sed -i '/  "migrations_applied":/d; /  "migrations_applied_at":/d; /  "migrations_started_at":/d; /  "migrations_completed_at":/d' "${MANIFEST_PATH}"
-      sed -i 's/}$/,\n  "migrations_applied": true,\n  "migrations_completed_at": "'$(date -Iseconds)'"\n}/' "${MANIFEST_PATH}"
-      echo "✅ Updated manifest: migrations_applied = true"
-    fi
+if [ "${DB_SCHEMA_SYNC}" = "migrate" ]; then
+  if npx prisma migrate deploy --schema="${SCHEMA_PATH}"; then
+    echo "✅ Migration files applied (or already up to date)"
   else
-    echo "✅ Migrations already applied (manifest: migrations_applied = true)"
-    echo "💡 To re-run migrations, set 'migrations_applied': false in typus-manifest.json"
+    echo "❌ Database migrations failed!"
+    echo "💡 Fix the database connection or the migration, then restart the container."
+    exit 1
   fi
 else
-  echo "⚠️  Warning: typus-manifest.json not found, skipping auto-migrations"
-  echo "💡 Run migrations manually: npx prisma migrate deploy --schema=${SCHEMA_PATH}"
+  echo "✅ Schema already applied above (DB_SCHEMA_SYNC=${DB_SCHEMA_SYNC})"
+fi
+
+# Apply baseline defaults using TypeScript seed (works for all databases).
+# It decides whether to run; this script only reports what it decided.
+SEED_DIR="${APP_ROOT}/data/baseline/seed"
+SEED_SCRIPT="${SEED_DIR}/index.ts"
+
+if [ -f "${SEED_SCRIPT}" ]; then
+  echo "🌱 Baseline defaults..."
+
+  export DATABASE_URL="${DATABASE_URL}"
+  export SKIP_DEMO_DATA="${SKIP_DEMO_DATA:-false}"
+  # Prisma Client lives in the backend's node_modules.
+  export NODE_PATH="${APP_ROOT}/@typus-core/backend/node_modules:${NODE_PATH}"
+
+  if npx tsx "${SEED_SCRIPT}" 2>&1; then
+    echo "  ✅ Baseline step finished"
+  else
+    echo "  ❌ Baseline seed failed!"
+    exit 1
+  fi
+else
+  echo "  ⚠️  Seed script not found (${SEED_SCRIPT})"
+  echo "  💡 Expected: data/baseline/seed/index.ts"
+  exit 1
 fi
 
 # Copy pre-generated client to backend node_modules

@@ -94,7 +94,7 @@ export class Logger implements ILogger {
       // Apply the new FORMAT, not just the transports. The database log writer (createDatabaseFormat,
       // which populates the WeakMap the DB transport reads) lives in the FORMAT chain. If reconfigure only
       // swaps transports, a logger first built console-only keeps a format with no writer, so the DB
-      // transport reads an empty WeakMap and nothing is ever persisted (task #2699 / B11).
+      // transport reads an empty WeakMap and nothing is ever persisted.
       if ((config as any).format) {
         (this.logger as any).format = (config as any).format;
       }
@@ -103,8 +103,13 @@ export class Logger implements ILogger {
       this.logger.clear();
 
       // Re-add transports from new config
+      // winston's transports option is one transport OR an array of them, and this only ever
+      // handled the array. A configuration that names a single transport used to throw here, inside
+      // a try whose catch logs and moves on - so the logger would quietly keep its old transports
+      // and the new configuration would appear to have been applied.
       if (config.transports) {
-        config.transports.forEach(transport => {
+        const transports = Array.isArray(config.transports) ? config.transports : [config.transports];
+        transports.forEach(transport => {
           this.logger.add(transport);
         });
       }

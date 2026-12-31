@@ -4,6 +4,7 @@ import { HtmlCacheService } from '../services/HtmlCacheService.js';
 import { QueueService } from '@/core/queue/QueueService.js';
 import { inject } from 'tsyringe';
 import { Controller } from '@/core/decorators/component.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * HTML Cache Controller
@@ -194,7 +195,7 @@ export class HtmlCacheController extends BaseController {
         } catch (error) {
             this.logger.debug('[HtmlCacheController.checkCache] Cache file not found:', { 
                 cachePath, 
-                error: error.message 
+                error: errorMessage(error) 
             });
             
             return {

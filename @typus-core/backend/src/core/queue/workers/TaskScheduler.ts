@@ -2,6 +2,7 @@ import { BaseService } from '@/core/base/BaseService';
 import { QueueService } from '../QueueService';
 import { ConfigService } from '@/modules/system/services/ConfigService';
 import { container } from 'tsyringe';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Task Scheduler for STARTER profile
@@ -93,7 +94,7 @@ export class TaskScheduler extends BaseService {
           this.logger.error(`Failed to queue task ${task.id}`, {
             source: 'system',
             what: 'QUEUE:schedule',
-            error: error.message,
+            error: errorMessage(error),
             taskId: task.id,
             taskType: task.type
           });
@@ -102,7 +103,7 @@ export class TaskScheduler extends BaseService {
 
       this.logger.debug(`Scheduled ${tasks.length} tasks`, { source: 'system' });
     } catch (error) {
-      this.logger.error('Error in schedule loop', { source: 'system', error: error.message });
+      this.logger.error('Error in schedule loop', { source: 'system', error: errorMessage(error) });
     }
   }
 
@@ -131,7 +132,7 @@ export class TaskScheduler extends BaseService {
       return tasks;
     } catch (error) {
       this.logger.error('Failed to fetch ready tasks', {
-        error: error.message
+        error: errorMessage(error)
       });
       return [];
     }
@@ -181,7 +182,7 @@ export class TaskScheduler extends BaseService {
       await this._updateTaskSchedule(task);
     } catch (error) {
       this.logger.error(`Failed to queue task`, {
-        error: error.message,
+        error: errorMessage(error),
         taskId: task.id,
         taskType: task.type
       });
@@ -252,7 +253,7 @@ export class TaskScheduler extends BaseService {
       });
     } catch (error) {
       this.logger.error(`Failed to update task schedule`, {
-        error: error.message,
+        error: errorMessage(error),
         taskId: task.id
       });
     }

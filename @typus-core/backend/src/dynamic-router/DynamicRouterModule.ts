@@ -38,11 +38,11 @@ export class DynamicRouterModule extends BaseModule<DynamicRouterController, Dyn
     this.logger.info(`[${this.moduleName}] routes initializing...`);
 
     // Public endpoint for frontend dynamic routing
-    this.router.get('/resolve', [],
+    this.router.get('/resolve', [this.publicRoute()],
       this.controller.resolveRoute.bind(this.controller));
 
     // Public endpoint to get CMS item by site path (Define before /:id)
-    this.router.get('/cms/:sitePath(.*)', [], // Use (.*) to capture slashes
+    this.router.get('/cms/:sitePath(.*)', [this.publicRoute()], // Use (.*) to capture slashes
       this.controller.getCmsItemBySitePath.bind(this.controller));
 
     // Admin routes with authentication

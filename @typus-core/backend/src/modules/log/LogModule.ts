@@ -24,7 +24,8 @@ export class LogModule extends BaseModule<LogController, LogService> {
     this.logger.info(`[${this.moduleName}] routes initializing...`);
 
     // POST /api/logs - receive logs from frontend
-    this.router.post('/', this.controller.createLogs.bind(this.controller));
+    this.router.post('/', this.publicRoute(), // the browser sends its own errors here, signed in or not
+      this.controller.createLogs.bind(this.controller));
 
     // GET /api/logs - retrieve logs for interface
     this.router.get('/', this.controller.getLogs.bind(this.controller));

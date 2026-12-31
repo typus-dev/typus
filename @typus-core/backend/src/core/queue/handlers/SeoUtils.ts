@@ -72,18 +72,20 @@ export async function fetchSeoData(
 
         // Prepare SEO data
         const seoData: SeoData = {
+          // ?? undefined throughout: the column being NULL and the field being absent are
+          // different statements, and SeoData makes the second one.
           title: item.title,
-          description: item.metaDescription,
-          keywords: item.metaKeywords,
-          canonical: item.canonicalUrl,
-          robots: item.robotsMeta
+          description: item.metaDescription ?? undefined,
+          keywords: item.metaKeywords ?? undefined,
+          canonical: item.canonicalUrl ?? undefined,
+          robots: item.robotsMeta ?? undefined
         };
 
         // Add Open Graph data if present
         if (item.ogTitle || item.ogDescription || item.ogImage) {
           seoData.og = {
-            title: item.ogTitle,
-            description: item.ogDescription,
+            title: item.ogTitle ?? undefined,
+            description: item.ogDescription ?? undefined,
             url: undefined, // No ogUrl field in CmsItem
             type: 'website',
             image: item.ogImage?.path

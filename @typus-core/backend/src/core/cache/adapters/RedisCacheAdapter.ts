@@ -2,6 +2,7 @@ import { BaseService } from '@/core/base/BaseService';
 import { RedisService } from '@/core/redis/RedisService';
 import { inject } from 'tsyringe';
 import type { ICacheAdapter, CacheSetOptions } from '../interfaces';
+import type Redis from 'ioredis';
 
 /**
  * Redis Cache Adapter
@@ -16,21 +17,35 @@ import type { ICacheAdapter, CacheSetOptions } from '../interfaces';
  * - High performance with in-memory storage
  */
 export class RedisCacheAdapter extends BaseService implements ICacheAdapter {
-  private redis: any | null = null;
+  // Loaded dynamically so LITE never pulls ioredis in; `import type` is erased at runtime and
+  // keeps that true.
+  private redis: Redis | null = null;
   private redisService: RedisService | null = null;
 
   constructor() {
     super();
   }
 
-  private async ensureRedisConnection(): Promise<any> {
+  // Answers the connection or throws: every caller uses it immediately, and `Redis | null`
+  // would push a null check into each of them for a case that is really a failure to connect.
+  private async ensureRedisConnection(): Promise<Redis> {
     if (!this.redis) {
       // Lazy-load RedisService from DI container
       if (!this.redisService) {
         const { container } = require('tsyringe');
         this.redisService = container.resolve(RedisService);
       }
-      this.redis = await this.redisService.getRedis();
+      // Through a local: container.resolve answers `any`, so assigning it above does not tell the
+      // compiler the field is populated - and a resolve that failed would otherwise surface as
+      // "cannot read getRedis of null" rather than as what it is.
+      const service = this.redisService;
+      if (!service) {
+        throw new Error('[RedisCacheAdapter] RedisService could not be resolved from the container');
+      }
+      this.redis = await service.getRedis();
+    }
+    if (!this.redis) {
+      throw new Error('[RedisCacheAdapter] Redis connection is not available');
     }
     return this.redis;
   }
@@ -228,14 +243,14 @@ export class RedisCacheAdapter extends BaseService implements ICacheAdapter {
     try {
       const redis = await this.ensureRedisConnection();
       const dbsize = await redis.dbsize();
-      const allKeys = await redis.keys('*');
+      const allKeys: string[] = await redis.keys('*');
 
       // Extract unique namespaces
       const namespaces = Array.from(
         new Set(
           allKeys
-            .filter(key => key.includes(':'))
-            .map(key => key.split(':')[0])
+            .filter((key: string) => key.includes(':'))
+            .map((key: string) => key.split(':')[0])
         )
       );
 

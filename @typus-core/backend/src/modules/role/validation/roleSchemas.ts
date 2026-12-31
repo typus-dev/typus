@@ -8,13 +8,13 @@ import { z } from 'zod';
 // Schema for creating a role (validates req.body)
 export const createRoleSchema = z.object({
   body: z.object({
-    name: z.string({ required_error: 'Role name is required' })
+    name: z.string({ error: 'Role name is required' })
            .min(3, { message: 'Role name must be at least 3 characters long' }),
-    description: z.string({ required_error: 'Description is required' })
+    description: z.string({ error: 'Description is required' })
                   .min(5, { message: 'Description must be at least 5 characters long' }),
     // abilityRules should be an array of objects
     // Accepts array of any objects
-    abilityRules: z.array(z.any(), { invalid_type_error: 'Ability rules must be an array' })
+    abilityRules: z.array(z.any(), { error: 'Ability rules must be an array' })
                    .optional(),
   }),
 });
@@ -29,7 +29,7 @@ export const updateRoleSchema = z.object({
                   .min(5, { message: 'Description must be at least 5 characters long' })
                   .optional(),
     // abilityRules should be an array of objects
-    abilityRules: z.array(z.any(), { invalid_type_error: 'Ability rules must be an array' })
+    abilityRules: z.array(z.any(), { error: 'Ability rules must be an array' })
                    .optional(),
   }).partial().refine(data => Object.keys(data).length > 0, { // Ensure at least one field is being updated
       message: "At least one field (name, description, or abilityRules) must be provided for update",

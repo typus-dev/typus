@@ -13,7 +13,8 @@ services:
       dockerfile: Dockerfile.prod
     restart: unless-stopped
     ports:
-      - "${LOCALHOST_PORT:-3000}:80"
+      # This computer only: the secrets below are the same in every copy of this file.
+      - "127.0.0.1:${LOCALHOST_PORT:-3000}:80"
     networks:
       - typus-local
     environment:
@@ -37,9 +38,10 @@ services:
       - SESSION_SECRET=local_dev_session_secret_change_me
       - CONVERSATION_ENCRYPTION_SALT=local_dev_conversation_salt_change_me
 
-      # Default admin (LOCAL ONLY)
+      # First administrator. With no ADMIN_PASSWORD of your own the first start makes a random one
+      # and prints it once: docker compose logs typus_lite | grep -A 5 "GENERATED ADMIN"
       - ADMIN_EMAIL=admin@localhost
-      - ADMIN_PASSWORD=admin12345
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
 
       # Declare a model, restart, get a table. The schema generated from the DSL models is pushed
       # to the database on every start. This is a laptop profile with a container-local database,

@@ -4,6 +4,8 @@ import { Service } from '../../../core/decorators/component.js';
 import { TokenService } from './TokenService.js';
 import { AuthHelperService } from './AuthHelperService.js';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../../../core/base/BaseError.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
+import { Prisma } from '@prisma/client';
 
 interface SessionInfo {
     id: string;
@@ -86,7 +88,9 @@ export class SessionManagementService extends BaseService {
                         expiresAt: token.expiresAt,
                         // Extract metadata from AuthHistory
                         ip: this.extractIp(lastActivity?.deviceData, lastActivity?.ispData),
-                        device: this.extractDevice(lastActivity?.deviceData?.user_agent),
+                        // deviceData is a Json column: it carries no declared properties, and the user agent is
+                        // there only if whatever wrote the row put it there.
+                        device: this.extractDevice((lastActivity?.deviceData as any)?.user_agent),
                         location: this.extractLocation(lastActivity?.ispData),
                         lastActivity: lastActivity?.attemptTime || token.createdAt,
                         isCurrentSession: false // Will be determined on frontend
@@ -105,8 +109,8 @@ export class SessionManagementService extends BaseService {
             return validSessions;
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to get active sessions', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 userId
             });
             throw error;
@@ -161,8 +165,8 @@ export class SessionManagementService extends BaseService {
             });
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to terminate session', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 sessionId,
                 requestingUserId
             });
@@ -223,8 +227,8 @@ export class SessionManagementService extends BaseService {
             return count;
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to terminate user sessions', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 userId,
                 requestingUserId
             });
@@ -264,8 +268,8 @@ export class SessionManagementService extends BaseService {
             return count;
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to terminate all sessions', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 adminUserId
             });
             throw error;
@@ -285,7 +289,7 @@ export class SessionManagementService extends BaseService {
             return user?.isAdmin === true || user?.role === 'admin';
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to check admin status', {
-                error: error.message,
+                error: errorMessage(error),
                 userId
             });
             return false;
@@ -314,7 +318,9 @@ export class SessionManagementService extends BaseService {
                         metadata,
                         timestamp: new Date().toISOString()
                     },
-                    ispData: null,
+                    // Prisma distinguishes a JSON null IN the column from the field being absent; this is the
+                    // column holding null.
+                    ispData: Prisma.JsonNull,
                     result: 'success',
                     userId: targetUserId,
                     userName: null,
@@ -327,7 +333,7 @@ export class SessionManagementService extends BaseService {
             });
         } catch (error) {
             this.logger.error('[SessionManagementService] Failed to log session action', {
-                error: error.message,
+                error: errorMessage(error),
                 action,
                 targetUserId,
                 adminUserId

@@ -3,6 +3,8 @@ import { Server } from 'http';
 import { container } from 'tsyringe';
 import { Service } from '@/core/decorators/component.js';
 import jwt from 'jsonwebtoken';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
+import type Redis from 'ioredis';
 
 interface UserConnection {
   userId: number;
@@ -13,7 +15,9 @@ interface UserConnection {
 @Service()
 export class WebSocketService {
   private wss: WebSocketServer;
-  private redis: any | null = null;
+  // Same as RedisService: loaded dynamically so LITE never pulls ioredis in, and typed through
+  // an `import type`, which is erased at runtime and keeps that true.
+  private redis: Redis | null = null;
   private connections = new Map<string, UserConnection>();
   private redisAvailable: boolean = false;
 
@@ -142,9 +146,9 @@ export class WebSocketService {
 
     } catch (error) {
       global.logger.warn('Invalid token - connection rejected', { 
-        error: error.message,
+        error: errorMessage(error),
         tokenLength: token?.length,
-        stack: error.stack
+        stack: errorInfo(error).stack
       });
       ws.close(1008, 'Invalid token');
     }

@@ -19,6 +19,7 @@ import {
 import { getThemeLinksGenerator } from '@/core/html-generator/ThemeLinksGenerator.js';
 import { SOURCE_TYPES } from '../../cms/services/StaticPagesService.js';
 import Handlebars from 'handlebars';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 /**
  * Priority levels for cache generation
@@ -106,7 +107,8 @@ async generateCacheForUrl(url: string, priority: CachePriority = 'normal', force
   // These should NOT be overwritten by cache regeneration
   try {
     const route = await this.dynamicRouterService.resolveRoute(url);
-    if (route?.meta?.source === SOURCE_TYPES.UPLOAD) {
+    // meta is a Json column and carries no declared properties.
+    if ((route?.meta as any)?.source === SOURCE_TYPES.UPLOAD) {
       this.logger.warn(`[HtmlCacheService] Skipping cache generation for upload source: ${url}`);
       return false;
     }
@@ -158,7 +160,7 @@ async generateCacheForUrl(url: string, priority: CachePriority = 'normal', force
       }
 
     } catch (error) {
-      this.logger.warn(`[Attempt ${attempt}/${maxRetries}] Failed to generate cache for ${url}: ${error.message}`);
+      this.logger.warn(`[Attempt ${attempt}/${maxRetries}] Failed to generate cache for ${url}: ${errorMessage(error)}`);
       
       if (attempt === maxRetries) {
         this.logger.error(`[HtmlCacheService] All ${maxRetries} attempts failed for ${url}. Giving up.`);
@@ -488,7 +490,7 @@ async clearAllCache(): Promise<number> {
 
     } catch (error) {
       this.logger.error(`[HtmlCacheService] Failed to clear CMS cache info for ${sitePath}:`, error);
-      throw new Error(`Failed to clear CMS cache info: ${error.message}`);
+      throw new Error(`Failed to clear CMS cache info: ${errorMessage(error)}`);
     }
   }
 
@@ -541,7 +543,7 @@ async clearAllCache(): Promise<number> {
 
     } catch (error) {
       this.logger.error(`[HtmlCacheService] Failed to update CMS cache info for ${sitePath}:`, error);
-      throw new Error(`Failed to update CMS cache info: ${error.message}`);
+      throw new Error(`Failed to update CMS cache info: ${errorMessage(error)}`);
     }
   }
 

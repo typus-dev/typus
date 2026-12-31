@@ -52,7 +52,7 @@ export class LoggerFactory {
 
       // Build the format the SAME way the constructor does, so the DB log writer
       // (createDatabaseFormat) is in the chain exactly when database mode is on. Without this the
-      // reader transport is added but the writer is missing and no rows are ever written (#2699).
+      // reader transport is added but the writer is missing and no rows are ever written.
       const format = databaseTransports.length > 0
         ? winston.format.combine(winston.format.timestamp(), createDatabaseFormat(), winston.format.json())
         : winston.format.combine(winston.format.timestamp(), winston.format.json());

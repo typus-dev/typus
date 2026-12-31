@@ -42,7 +42,7 @@ export class EmailModule extends BaseModule<EmailController, EmailService> { // 
         ], this.controller.testEmail.bind(this.controller));
 
         // API key authenticated email sending route
-        this.router.post('/send', [], this.controller.sendEmail.bind(this.controller));
+        this.router.post('/send', [this.publicRoute()], this.controller.sendEmail.bind(this.controller));
 
         // Get providers route (admin only)
         this.router.get('/providers', [

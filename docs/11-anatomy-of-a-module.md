@@ -56,13 +56,22 @@ mount point for every module.
 `initialize` and `initializeRoutes` are abstract: you must implement both. The loader prefers a
 static `getInstance` when the class has one, which is how the shipped modules stay singletons.
 
-Three middleware helpers come from the base class:
+**A route that declares nothing is closed**: it answers to an administrator only. Say who may call
+each route with one of the four helpers of the base class:
 
 | Helper | Effect |
 |---|---|
+| `this.publicRoute()` | anyone may call it, no session is looked at |
 | `this.auth()` | a valid session is required |
 | `this.authOptional()` | a session is attached if present, and not required |
 | `this.roles(['admin'])` | the caller must hold one of these roles, matched case-insensitively |
+
+`this.auth()` says that somebody is signed in, not whose data they ask for. Look rows up by the
+owner as well as by the number.
+
+The startup log prints one line per route, `[RouteAccess] GET /api/... public`, and
+`tests/smoke/route-access.sh` fails when a route is open and not on its list. Add yours there with
+the reason.
 
 Declare routes on **`this.router`**, not on `this.routes`. The base class assigns `this.routes`
 from `RouterHelper.setupRoutes(this)` **after** `initializeRoutes()` has run, so inside your

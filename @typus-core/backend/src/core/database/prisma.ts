@@ -6,6 +6,18 @@ const prisma = new PrismaClient({
   log: ['info', 'warn', 'error']
 });
 
+// WHY: Prisma drops a condition whose value is undefined, so findFirst({ where: { userId: undefined } })
+// answers with the first row of the table. A stranger could get a password reset for somebody
+// else's account that way. In the sign-in tables such a question is a mistake, never a wish.
+const ONE_OR_MANY = ['findFirst', 'findFirstOrThrow', 'updateMany', 'deleteMany'];
+prisma.$use(async (params, next) => {
+  if (params.model?.startsWith('Auth') && ONE_OR_MANY.includes(params.action)) {
+    const empty = Object.entries(params.args?.where ?? {}).filter(([, value]) => value === undefined).map(([name]) => name);
+    if (empty.length) throw new Error(`${params.model}.${params.action}: no value for ${empty.join(', ')}`);
+  }
+  return next(params);
+});
+
 // Export the instance as default
 export default prisma;
 

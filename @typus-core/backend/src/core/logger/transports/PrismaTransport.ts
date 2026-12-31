@@ -4,6 +4,7 @@
 import winston from 'winston';
 import { ContextManager } from '../../context/ContextManager.js';
 import prisma from '../../database/prisma.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 // Use centralized Prisma client
 function getPrismaClient() {
@@ -11,7 +12,7 @@ function getPrismaClient() {
     // Return the centralized prisma instance
     return prisma;
   } catch (error) {
-    console.warn('[PrismaTransport] Failed to get Prisma client:', error.message);
+    console.warn('[PrismaTransport] Failed to get Prisma client:', errorMessage(error));
     return null;
   }
 }
@@ -245,10 +246,14 @@ async function processDatabaseLog(databaseLog: any) {
         level: 'error',
         message: 'Failed to write log to database',
         error: errorMessage,
+        // WAS logData, WHICH IS NOT IN SCOPE HERE. It is a local of a different function, so this
+        // fallback - the one whose comment above calls itself CRITICAL and says it prevents silent
+        // failures - threw ReferenceError every single time it ran, and its own catch below sent
+        // the result to the last-resort branch. The value this function was given is databaseLog.
         originalLog: {
-          level: logData.level,
-          message: logData.message,
-          service: logData.service
+          level: databaseLog?.level,
+          message: databaseLog?.message,
+          service: databaseLog?.service
         }
       });
 

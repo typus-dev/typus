@@ -7,6 +7,7 @@ import { BadRequestError, NotFoundError, UnauthorizedError } from '../../../core
 import { Request } from 'express';
 import { TWO_FACTOR_METHODS } from '../constants';
 import { parseAbilityRules } from '@/core/security/abilityRules.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 /**
  * Service for handling user authentication
  */
@@ -127,7 +128,7 @@ export class AuthenticationService extends BaseService {
             return response;
         } catch (error) {
             // Log failed auth attempt
-            this.logger.error('[AuthenticationService] Login failed', { email, error: error.message });
+            this.logger.error('[AuthenticationService] Login failed', { email, error: errorMessage(error) });
             await this.authHelperService.logAuthAttempt(req, {
                 email,
                 result: 'failed'
@@ -136,8 +137,8 @@ export class AuthenticationService extends BaseService {
             // Log the error separately
             this.logger.error('[AuthenticationService] Authentication error details', { 
                 email, 
-                errorMessage: error.message,
-                errorStack: error.stack
+                errorMessage: errorMessage(error),
+                errorStack: errorInfo(error).stack
             });
             
             throw error;
@@ -160,7 +161,7 @@ export class AuthenticationService extends BaseService {
             
             return authResult;
         } catch (error) {
-            this.logger.error('[AuthenticationService] 2FA verification failed', { error: error.message });
+            this.logger.error('[AuthenticationService] 2FA verification failed', { error: errorMessage(error) });
             throw error;
         }
     }
@@ -175,7 +176,7 @@ export class AuthenticationService extends BaseService {
             // Use AuthMethodService to setup 2FA
             return await this.authMethodService.setup(userId, type);
         } catch (error) {
-            this.logger.error('[AuthenticationService] 2FA setup failed', { userId, error: error.message });
+            this.logger.error('[AuthenticationService] 2FA setup failed', { userId, error: errorMessage(error) });
             throw error;
         }
     }
@@ -190,7 +191,7 @@ export class AuthenticationService extends BaseService {
             // Use AuthMethodService to enable 2FA
             return await this.authMethodService.enable(userId, token, type);
         } catch (error) {
-            this.logger.error('[AuthenticationService] 2FA enable failed', { userId, error: error.message });
+            this.logger.error('[AuthenticationService] 2FA enable failed', { userId, error: errorMessage(error) });
             throw error;
         }
     }
@@ -205,7 +206,7 @@ export class AuthenticationService extends BaseService {
             // Use AuthMethodService to disable 2FA
             return await this.authMethodService.disable(userId, type);
         } catch (error) {
-            this.logger.error('[AuthenticationService] 2FA disable failed', { userId, error: error.message });
+            this.logger.error('[AuthenticationService] 2FA disable failed', { userId, error: errorMessage(error) });
             throw error;
         }
     }

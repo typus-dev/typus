@@ -6,6 +6,8 @@ import { DslService } from '../services/DslService';
 import { DslOperationRequest, DslOperationResponse } from '../types/index';
 import { registry } from '../registry-adapter';
 import { AbilityFactory } from '@/core/security/abilities/AbilityFactory.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
+import type { AbilityRule } from '@/types/authenticated-user.js';
 
 /**
  * Controller for DSL operations
@@ -67,8 +69,11 @@ export class DslController extends BaseController {
         if (req.user && req.user.id) {
             try {
                 const abilityFactory = container.resolve(AbilityFactory);
-                req.user.ability = abilityFactory.defineAbilityFor(req.user);
-                req.user.abilityRules = req.user.ability.rules;
+                // Assigned on the line above, but the compiler cannot carry that across the
+                // optional property; naming the value is cheaper than proving it.
+                const ability = abilityFactory.defineAbilityFor(req.user);
+                req.user.ability = ability;
+                req.user.abilityRules = ability.rules as AbilityRule[];
 
                 this.logger.debug('[DslController.handleOperation] CASL abilities injected', {
                     userId: req.user.id,
@@ -76,7 +81,7 @@ export class DslController extends BaseController {
                 });
             } catch (error) {
                 this.logger.error('[DslController.handleOperation] Failed to inject CASL abilities', {
-                    error: error.message,
+                    error: errorMessage(error),
                     userId: req.user.id
                 });
                 // Continue without abilities - let service handle authorization

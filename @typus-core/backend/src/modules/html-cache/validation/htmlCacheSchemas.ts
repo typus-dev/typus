@@ -29,7 +29,7 @@ export const invalidateCacheSchema = z.object({
  */
 export const cacheStatsSchema = z.object({
   query: z.object({
-    detailed: z.string().transform(val => val === 'true').default('false')
+    detailed: z.string().transform(val => val === 'true').default(false)
   }).optional()
 });
 

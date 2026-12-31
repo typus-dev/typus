@@ -4,6 +4,7 @@ import { DispatcherQueueService } from '../services/DispatcherQueueService';
 import { inject } from 'tsyringe';
 import { Controller } from '@/core/decorators/component.js';
 import { BadRequestError, NotFoundError } from '@/core/base/BaseError.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 @Controller({ path: 'queues' })
 export class QueueController extends BaseController {
@@ -65,8 +66,10 @@ export class QueueController extends BaseController {
 
       // Remove undefined values from filters
       Object.keys(opts.filters).forEach(key => {
-        if (opts.filters[key] === undefined) {
-          delete opts.filters[key];
+        // filters is a declared object, so indexing it by a runtime key has to be said out loud.
+        const filters = opts.filters as Record<string, unknown>;
+        if (filters[key] === undefined) {
+          delete filters[key];
         }
       });
 
@@ -582,8 +585,8 @@ export class QueueController extends BaseController {
       return response;
     } catch (error) {
       this.logger.error('Failed to get all schemas:', {
-        error: error.message,
-        stack: error.stack
+        error: errorMessage(error),
+        stack: errorInfo(error).stack
       });
       throw new BadRequestError('Failed to retrieve plugin schemas');
     }
@@ -605,7 +608,7 @@ export class QueueController extends BaseController {
       };
     } catch (error) {
       this.logger.error(`Failed to get schema for type ${req.params.schemaType}:`, error);
-      throw new BadRequestError(`Failed to retrieve schema: ${error.message}`);
+      throw new BadRequestError(`Failed to retrieve schema: ${errorMessage(error)}`);
     }
   }
 

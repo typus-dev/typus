@@ -29,13 +29,16 @@ export class UserModule extends BaseModule<UserController, UserService> { // Add
     }
 
     /**
-     * Fields that decide what a user IS, not what a user looks like.
+     * What a person may change on their own row. Everything else is an operator's.
      *
-     * WHY they are listed here: `role` is the column AuthMiddleware reads on every request to build
-     * req.user.roles, so a user who can write it can make themselves an admin between two requests.
-     * The rest hand out account state (approved / deleted / verified) that only an operator may set.
+     * WHY a list of the allowed and not of the forbidden: `role` is the column AuthMiddleware reads on
+     * every request, and a list of forbidden names protects only the columns somebody thought of. A
+     * column added to the table tomorrow is closed here until it is named.
      */
-    private static readonly PRIVILEGED_FIELDS = ['role', 'isAdmin', 'isApproved', 'isDeleted', 'isEmailVerified'];
+    private static readonly OWN_FIELDS = [
+        'firstName', 'lastName', 'middleName', 'userName', 'email', 'password', 'phoneNumber',
+        'avatarUrl', 'dateOfBirth', 'emailNotifications', 'pushNotifications'
+    ];
 
     /**
      * The caller may act on :id only if it is their own row, or if they are an admin.
@@ -65,7 +68,7 @@ export class UserModule extends BaseModule<UserController, UserService> { // Add
         return (req: Request, res: Response, next: NextFunction) => {
             if (isAdmin(req.user)) return next();
             const body = (req.body ?? {}) as Record<string, unknown>;
-            const attempted = UserModule.PRIVILEGED_FIELDS.filter(f => f in body);
+            const attempted = Object.keys(body).filter(f => !UserModule.OWN_FIELDS.includes(f));
             if (attempted.length > 0) {
                 return next(new ForbiddenError(`Only an admin may set: ${attempted.join(', ')}`));
             }

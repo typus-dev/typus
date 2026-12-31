@@ -1,14 +1,19 @@
 import { inject } from 'tsyringe';
 import { BaseService } from '../../../core/base/BaseService.js';
 import { Service } from '../../../core/decorators/component.js';
-import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { TokenService } from './TokenService';
 import { AuthHelperService } from './AuthHelperService';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../../../core/base/BaseError.js';
 import { UserRole } from '../../../constants/index.js';
 import { FileSystemService } from '../../storage/services/FileSystemService.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
+import { parseAbilityRules } from '@/core/security/abilityRules.js';
 
+// WHY a list of what is allowed: the profile used to write every column it was sent,
+// isAdmin and role included. A new column stays closed until it is named here. The password is not
+// here on purpose: /password/update asks for the old one.
+const OWN_FIELDS = ['firstName', 'lastName', 'middleName', 'phoneNumber', 'avatarUrl', 'emailNotifications', 'pushNotifications', 'telegramNotifications'];
 
 @Service()
 export class ProfileManagementService extends BaseService {
@@ -49,13 +54,16 @@ export class ProfileManagementService extends BaseService {
                 where: { name: user.role },
                 select: { abilityRules: true }
             });
-            abilityRules = roleData?.abilityRules ?? [];
+            // Through the shared parser rather than assumed: a malformed column is refused with the
+            // role named, instead of quietly becoming an empty rule list - which reads as "this person
+            // may do nothing".
+            abilityRules = parseAbilityRules(roleData?.abilityRules, user.role);
             // Parse if stored as string
             if (typeof abilityRules === 'string') {
                 try {
                     abilityRules = JSON.parse(abilityRules);
                 } catch (e) {
-                    this.logger.warn('[ProfileManagementService] Failed to parse abilityRules JSON', { error: e.message });
+                    this.logger.warn('[ProfileManagementService] Failed to parse abilityRules JSON', { error: errorMessage(e) });
                     abilityRules = [];
                 }
             }
@@ -114,7 +122,7 @@ export class ProfileManagementService extends BaseService {
         } catch (error) {
             this.logger.warn('[ProfileManagementService] Failed to download Google avatar', { 
                 userId, 
-                error: error.message 
+                error: errorMessage(error) 
             });
             return null;
         }
@@ -137,26 +145,15 @@ export class ProfileManagementService extends BaseService {
             throw new NotFoundError('User not found');
         }
 
-        // Create a copy of profile data to avoid modifying the original
-        const updatedData = { ...profileData };
-
-        // Check if password is being updated
-        if (updatedData.password !== undefined) {
-            // Don't update password if it's empty or only whitespace
-            if (!updatedData.password || updatedData.password.trim() === '') {
-                this.logger.debug('[ProfileManagementService] Password field is empty, removing from update data', { userId });
-                delete updatedData.password;
-            } else {
-                // Hash password before storing
-                this.logger.debug('[ProfileManagementService] Hashing password for update', { userId });
-                updatedData.password = await bcrypt.hash(updatedData.password, 10);
-            }
+        const sent = Object.keys(profileData || {});
+        const refused = sent.filter(name => !OWN_FIELDS.includes(name));
+        if (refused.length) {
+            this.logger.warn('[ProfileManagementService] Profile fields refused', { userId, refused });
         }
+        const dataToUpdate: any = Object.fromEntries(sent.filter(name => OWN_FIELDS.includes(name)).map(name => [name, profileData[name]]));
 
         // Update user
         this.logger.debug('[ProfileManagementService] Updating user profile in database', { userId });
-        // Ensure avatarUrl is passed directly if present in updatedData
-        const dataToUpdate = { ...updatedData };
         // Check if avatarUrl is an object and extract the URL string
         if (dataToUpdate.avatarUrl && typeof dataToUpdate.avatarUrl === 'object' && dataToUpdate.avatarUrl.data) {
              // Extract the string URL from the object
@@ -310,7 +307,7 @@ export class ProfileManagementService extends BaseService {
                     try {
                         abilityRules = JSON.parse(abilityRules);
                     } catch (e) {
-                        this.logger.warn('[ProfileManagementService] Failed to parse abilityRules JSON', { error: e.message });
+                        this.logger.warn('[ProfileManagementService] Failed to parse abilityRules JSON', { error: errorMessage(e) });
                         abilityRules = [];
                     }
                 } else if (abilityRules === true || abilityRules === null) {
@@ -322,12 +319,12 @@ export class ProfileManagementService extends BaseService {
             this.logger.info('[ProfileManagementService] Google login completed successfully', { userId: user.id });
             
             return {
-                user: this.authHelperService.sanitizeUser(user), // Use helper service
+                user: await this.authHelperService.sanitizeUser(user), // Use helper service
                 abilityRules: abilityRules, // Include ability rules in the response
                 ...tokens
             };
         } catch (error) {
-            this.logger.error('[ProfileManagementService] Google login failed', { error: error.message, stack: error.stack });
+            this.logger.error('[ProfileManagementService] Google login failed', { error: errorMessage(error), stack: errorInfo(error).stack });
 
             if (error instanceof Error) {
                 throw new BadRequestError(`Google login failed: ${error.message}`, { error: error.message });

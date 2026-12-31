@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { RouterHelper } from '@/core/routing/RouterHelper.js';
 import { AuthMiddleware } from '@/core/security/middlewares/AuthMiddleware.js';
+import { publicRoute } from '@/core/security/routeAccess.js';
 import { container } from 'tsyringe';
 import { CoreBase } from './CoreBase';
 
@@ -84,6 +85,11 @@ export abstract class BaseModule<TController, TService> extends CoreBase {
 
   protected authOptional() {
     return this.authMiddleware.authenticateOptional();
+  }
+
+  /** Open to anyone, on purpose. A route that declares nothing answers to an administrator only. */
+  protected publicRoute() {
+    return publicRoute();
   }
 
   protected roles(roles: string[]) {

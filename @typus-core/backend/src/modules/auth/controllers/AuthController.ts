@@ -13,6 +13,8 @@ import { StorageService } from '../../storage/services/StorageService.js';
 import { TWO_FACTOR_METHODS } from '../constants';
 import { AuthResponse } from '../services/methods/IAuthMethod';
 import { TokenService } from '../services/TokenService.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
+import { requireUser } from '@/core/security/requireUser.js';
 
 
 @Controller({ path: 'auth' })
@@ -45,8 +47,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Sign up request failed', { 
-                error: error.message, 
-                stack: error.stack 
+                error: errorMessage(error), 
+                stack: errorInfo(error).stack 
             });
             throw error;
         }
@@ -86,8 +88,8 @@ export class AuthController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[AuthController] Login request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -100,15 +102,15 @@ export class AuthController extends BaseController {
         this.logger.debug('[AuthController] Processing logout request', { userId: req.user?.id });
 
         try {
-            const result = await this.authService.logout(req.user.id);
-            this.logger.info('[AuthController] User logged out successfully', { userId: req.user.id });
+            const result = await this.authService.logout(requireUser(req).id);
+            this.logger.info('[AuthController] User logged out successfully', { userId: requireUser(req).id });
 
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Logout request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -121,7 +123,7 @@ export class AuthController extends BaseController {
         this.logger.debug('[AuthController] Processing get profile request', { userId: req.user?.id });
 
         try {
-            const result = await this.authService.getProfile(req.user.id);
+            const result = await this.authService.getProfile(requireUser(req).id);
             this.logger.info('[AuthController] Profile retrieved successfully', result);
 
             // Return user and abilityRules in unified format
@@ -133,8 +135,8 @@ export class AuthController extends BaseController {
         } catch (error) {
             this.logger.error('[AuthController] Get profile request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -150,16 +152,16 @@ export class AuthController extends BaseController {
             const profileData = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] Profile update data validated', { profileData: profileData });
 
-            const result = await this.authService.updateProfile(req.user.id, profileData);
-            this.logger.info('[AuthController] Profile updated successfully', { userId: req.user.id });
+            const result = await this.authService.updateProfile(requireUser(req).id, profileData);
+            this.logger.info('[AuthController] Profile updated successfully', { userId: requireUser(req).id });
 
             // Use res.json directly to prevent further processing by RouterHelper
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Profile update request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -181,8 +183,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Token refresh request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -207,8 +209,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Google OAuth login request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -237,33 +239,15 @@ export class AuthController extends BaseController {
                 method
             });
 
-            const result = await this.verificationService.generateVerification({
-                email,
-                userId,
-                type,
-                channel,
-                method
-            });
+            this.verificationService.sendToStranger({ email, userId, type, channel, method });
 
-            this.logger.info('[AuthController] Verification sent successfully', {
-                email,
-                userId,
-                type
-            });
-
-            this.logger.debug('[AuthController] Verification result', { result });
-
-            // WHY: this endpoint is unauthenticated and it used to return the freshly minted token /
-            // code in the response body. Anyone who knew an address could ask for a link, read the
-            // secret out of the HTTP response and verify a mailbox they do not own. The point of the
-            // mail is that only its owner sees the value, so the caller only gets the message.
-            const { token: _token, code: _code, ...safe } = (result || {}) as any;
-            return safe;
+            // Nothing of the result goes back, neither the secret nor whether there is such an account
+            return { message: 'If there is such an account, we have sent it an email' };
 
         } catch (error) {
             this.logger.error('[AuthController] Send verification request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -284,7 +268,7 @@ export class AuthController extends BaseController {
             });
 
             try {
-                this.logger.debug('[AuthController] Verifying code', { email, userId, code, type, tempToken });
+                this.logger.debug('[AuthController] Verifying code', { email, userId, type });
                 let result = await this.verificationService.verifyCode({
                     email, userId, code, type, tempToken
                 });
@@ -322,7 +306,7 @@ export class AuthController extends BaseController {
                             }
                         } catch (loginError) {
                             this.logger.error('[AuthController] Auto-login during verification failed', {
-                                error: loginError.message, stack: loginError.stack
+                                error: errorMessage(loginError), stack: errorInfo(loginError).stack
                             });
                             throw loginError;
                         }
@@ -335,13 +319,13 @@ export class AuthController extends BaseController {
                 }
             } catch (verificationError) {
                 this.logger.error('[AuthController] Code verification failed', {
-                    error: verificationError.message, stack: verificationError.stack
+                    error: errorMessage(verificationError), stack: errorInfo(verificationError).stack
                 });
                 throw verificationError;
             }
         } catch (error) {
             this.logger.error('[AuthController] Code verification request failed', {
-                error: error.message, stack: error.stack
+                error: errorMessage(error), stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -369,8 +353,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Token verification request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -386,23 +370,16 @@ export class AuthController extends BaseController {
             const { email, method = 'link' } = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] Password reset data validated', { email, method });
 
-            const result = await this.verificationService.generateVerification({
-                email,
-                type: 'password-reset',
-                channel: 'email',
-                method
-            });
+            this.verificationService.sendToStranger({ email, type: 'password-reset', channel: 'email', method });
 
-            this.logger.info('[AuthController] Password reset request processed', { email });
-
-            return { message: 'Password reset instructions sent' };
+            return { message: 'If there is such an account, we have sent it an email' };
 
             //return this.success(res, { message: 'Password reset instructions sent' });
 
         } catch (error) {
             this.logger.error('[AuthController] Password reset request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -424,8 +401,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Password reset failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -440,17 +417,16 @@ export class AuthController extends BaseController {
         try {
             const { currentPassword, newPassword } = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] Password update data validated', { userId: req.user?.id });
-            this.logger.debug('[AuthController] Password update data validated', { currentPassword, newPassword });
 
-            const result = await this.authService.updatePassword(req.user.id, currentPassword, newPassword);
-            this.logger.info('[AuthController] Password updated successfully', { userId: req.user.id });
+            const result = await this.authService.updatePassword(requireUser(req).id, currentPassword, newPassword);
+            this.logger.info('[AuthController] Password updated successfully', { userId: requireUser(req).id });
 
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Password update request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -466,15 +442,15 @@ export class AuthController extends BaseController {
             const { type = TWO_FACTOR_METHODS.EMAIL } = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] 2FA setup data validated', { userId: req.user?.id, type });
 
-            const result = await this.authService.setup2FA(req.user.id, type);
-            this.logger.info('[AuthController] 2FA setup completed', { userId: req.user.id, type });
+            const result = await this.authService.setup2FA(requireUser(req).id, type);
+            this.logger.info('[AuthController] 2FA setup completed', { userId: requireUser(req).id, type });
 
             return result;
         } catch (error) {
             this.logger.error('[AuthController] 2FA setup request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -490,15 +466,15 @@ export class AuthController extends BaseController {
             const { token, type = TWO_FACTOR_METHODS.EMAIL } = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] 2FA enable data validated', { userId: req.user?.id, type });
 
-            const result = await this.authService.enable2FA(req.user.id, token, type);
-            this.logger.info('[AuthController] 2FA enabled successfully', { userId: req.user.id, type });
+            const result = await this.authService.enable2FA(requireUser(req).id, token, type);
+            this.logger.info('[AuthController] 2FA enabled successfully', { userId: requireUser(req).id, type });
 
             return result;
         } catch (error) {
             this.logger.error('[AuthController] 2FA enable request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -514,15 +490,15 @@ export class AuthController extends BaseController {
             const { password } = this.getValidatedData(req as any); // Cast req to any
             this.logger.debug('[AuthController] 2FA disable data validated', { userId: req.user?.id, hasPassword: !!password });
 
-            const result = await this.authService.disable2FA(req.user.id, password);
-            this.logger.info('[AuthController] 2FA disabled successfully', { userId: req.user.id });
+            const result = await this.authService.disable2FA(requireUser(req).id, password);
+            this.logger.info('[AuthController] 2FA disabled successfully', { userId: requireUser(req).id });
 
             return result;
         } catch (error) {
             this.logger.error('[AuthController] 2FA disable request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -554,8 +530,8 @@ export class AuthController extends BaseController {
 
         } catch (error) {
             this.logger.error('[AuthController] 2FA verification request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -568,6 +544,8 @@ export class AuthController extends BaseController {
      */
     private async generateOneTimeResetToken(userId: number): Promise<string> {
         this.logger.debug('[AuthController] Generating one-time password reset token', { userId });
+        // Without a number the search below finds the first row of the table, somebody else's.
+        if (!Number.isInteger(userId)) throw new BadRequestError('Verification failed');
 
         // Generate token
         const verificationToken = crypto.randomBytes(32).toString('hex');
@@ -630,8 +608,8 @@ export class AuthController extends BaseController {
             return result;
         } catch (error) {
             this.logger.error('[AuthController] Login history request failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -697,12 +675,12 @@ export class AuthController extends BaseController {
         } catch (error) {
             this.logger.error('[AuthController] Avatar upload processing failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
 
             if (!res.headersSent) {
-                res.status(error.status || 500).json({ error: error.message });
+                res.status(errorInfo(error).status).json({ error: errorMessage(error) });
             }
         }
     }
@@ -715,13 +693,13 @@ export class AuthController extends BaseController {
 
         try {
             // Determine if user can see all sessions (admin) or just their own
-            const userId = await this.isUserAdmin(req.user.id) ? undefined : req.user.id;
+            const userId = await this.isUserAdmin(requireUser(req).id) ? undefined : requireUser(req).id;
             
             const sessions = await this.sessionManagementService.getActiveSessions(userId);
             
             this.logger.info('[AuthController] Active sessions retrieved successfully', { 
                 count: sessions.length,
-                requestingUserId: req.user.id,
+                requestingUserId: requireUser(req).id,
                 isAdmin: userId === undefined
             });
 
@@ -729,8 +707,8 @@ export class AuthController extends BaseController {
         } catch (error) {
             this.logger.error('[AuthController] Get active sessions request failed', {
                 userId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -752,11 +730,11 @@ export class AuthController extends BaseController {
                 throw new BadRequestError('Session ID is required');
             }
 
-            await this.sessionManagementService.terminateSession(sessionId, req.user.id);
+            await this.sessionManagementService.terminateSession(sessionId, requireUser(req).id);
             
             this.logger.info('[AuthController] Session terminated successfully', {
                 sessionId,
-                requestingUserId: req.user.id
+                requestingUserId: requireUser(req).id
             });
 
             return { message: 'Session terminated successfully' };
@@ -764,8 +742,8 @@ export class AuthController extends BaseController {
             this.logger.error('[AuthController] Terminate session request failed', {
                 userId: req.user?.id,
                 sessionId: req.params.sessionId,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -794,13 +772,13 @@ export class AuthController extends BaseController {
             const count = await this.sessionManagementService.terminateUserSessions(
                 targetUserId,
                 currentSessionId,
-                req.user.id
+                requireUser(req).id
             );
             
             this.logger.info('[AuthController] User sessions terminated successfully', {
                 targetUserId,
                 count,
-                requestingUserId: req.user.id
+                requestingUserId: requireUser(req).id
             });
 
             return { 
@@ -811,8 +789,8 @@ export class AuthController extends BaseController {
             this.logger.error('[AuthController] Terminate user sessions request failed', {
                 requestingUserId: req.user?.id,
                 targetUserId: req.params.userId,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -827,11 +805,11 @@ export class AuthController extends BaseController {
         });
 
         try {
-            const count = await this.sessionManagementService.terminateAllSessions(req.user.id);
+            const count = await this.sessionManagementService.terminateAllSessions(requireUser(req).id);
             
             this.logger.info('[AuthController] All sessions terminated globally', {
                 count,
-                adminUserId: req.user.id
+                adminUserId: requireUser(req).id
             });
 
             return { 
@@ -841,8 +819,8 @@ export class AuthController extends BaseController {
         } catch (error) {
             this.logger.error('[AuthController] Terminate all sessions request failed', {
                 adminUserId: req.user?.id,
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -861,7 +839,7 @@ export class AuthController extends BaseController {
             return user?.isAdmin === true || user?.role === 'admin';
         } catch (error) {
             this.logger.error('[AuthController] Failed to check admin status', {
-                error: error.message,
+                error: errorMessage(error),
                 userId
             });
             return false;
@@ -917,7 +895,9 @@ export class AuthController extends BaseController {
         const { accessToken, refreshToken } = await this.tokenService.generateTokens({
             id: adminUser.id,
             email: adminUser.email,
-            roles: adminUser.userRoles?.map(ur => ur.role.name) || ['admin']
+            // The join row can exist with no role behind it, so the names are filtered rather than
+            // assumed: an undefined in a role list is a permission question answered by accident.
+            roles: adminUser.userRoles?.map((ur: any) => ur.role?.name).filter((n: unknown): n is string => !!n) || ['admin']
         });
 
         this.logger.info('[AuthController] System token exchanged for JWT', {
@@ -933,7 +913,7 @@ export class AuthController extends BaseController {
                 id: adminUser.id,
                 email: adminUser.email,
                 username: adminUser.username,
-                roles: adminUser.userRoles?.map(ur => ur.role.name) || ['admin']
+                roles: adminUser.userRoles?.map((ur: any) => ur.role?.name).filter((n: unknown): n is string => !!n) || ['admin']
             }
         };
     }

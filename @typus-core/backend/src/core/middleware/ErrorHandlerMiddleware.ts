@@ -48,7 +48,7 @@ export class ErrorHandlerMiddleware {
             message: 'Validation failed',
             code: 'VALIDATION_ERROR',
             status: 400,
-            errors: err.errors
+            errors: err.issues
           }
         });
       }

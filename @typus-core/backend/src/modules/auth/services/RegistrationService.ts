@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { EmailService } from '../../email/services/EmailService.js';
 import { BadRequestError, NotFoundError } from '../../../core/base/BaseError.js';
 import { UserRole } from '../../../constants/index.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 @Service()
 export class RegistrationService extends BaseService {
@@ -113,8 +114,8 @@ export class RegistrationService extends BaseService {
                 this.logger.error('[RegistrationService] Failed to send verification email', {
                     userId: user.id,
                     email: user.email,
-                    error: error.message,
-                    stack: error.stack
+                    error: errorMessage(error),
+                    stack: errorInfo(error).stack
                 });
 
                 throw new BadRequestError('Registration completed but failed to send verification email. Please contact support.', { userId: user.id, email: user.email });
@@ -151,8 +152,8 @@ export class RegistrationService extends BaseService {
                 this.logger.error('[RegistrationService] Failed to send verification email', {
                     userId: user.id,
                     email: user.email,
-                    error: error.message,
-                    stack: error.stack
+                    error: errorMessage(error),
+                    stack: errorInfo(error).stack
                 });
 
                 throw new Error('Registration completed but failed to send verification email. Please contact support.');

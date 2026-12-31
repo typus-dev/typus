@@ -3,6 +3,7 @@ import { BaseController } from '@/core/base/BaseController.js';
 import { NotificationsService } from '../services/NotificationsService';
 import { inject } from 'tsyringe';
 import { Controller } from '@/core/decorators/component.js';
+import { requireUser } from '@/core/security/requireUser.js';
 
 @Controller({ path: 'notifications' })
 export class NotificationsController extends BaseController {
@@ -16,7 +17,7 @@ export class NotificationsController extends BaseController {
      * Get all notifications for the authenticated user
      */
     async getNotifications(req: Request, res: Response) {
-        const userId = req.user.id;
+        const userId = requireUser(req).id;
         const notifications = await this.notificationsService.getNotifications(userId);
         return this.success(res, notifications);
     }
@@ -26,7 +27,7 @@ export class NotificationsController extends BaseController {
      */
     async markAsRead(req: Request, res: Response) {
         const { id } = req.params;
-        const userId = req.user.id;
+        const userId = requireUser(req).id;
         await this.notificationsService.markAsRead(userId, parseInt(id));
         return this.success(res, { message: 'Notification marked as read' });
     }
@@ -35,7 +36,7 @@ export class NotificationsController extends BaseController {
      * Get unread notifications count for the authenticated user
      */
     async getUnreadCount(req: Request, res: Response) {
-        const userId = req.user.id;
+        const userId = requireUser(req).id;
         const count = await this.notificationsService.getUnreadCount(userId);
         return this.success(res, { count });
     }

@@ -3,6 +3,7 @@ import { container } from 'tsyringe';
 import { BaseService } from '@/core/base/BaseService.js';
 import { AuthMiddleware } from '@/core/security/middlewares/AuthMiddleware.js';
 import { registry } from '../registry-adapter';
+import { declareAccess } from '@/core/security/routeAccess.js';
 
 /**
  * DSL Pre-Authentication Middleware
@@ -39,7 +40,8 @@ export class DslPreAuthMiddleware extends BaseService {
      */
     middleware() {
         // Bind to named method to avoid <anonymous> in logs
-        return this.analyze.bind(this);
+        // Each model says for itself who may do what, so the route is declared as decided by the model.
+        return declareAccess(this.analyze.bind(this), 'model');
     }
 
     /**

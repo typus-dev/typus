@@ -6,12 +6,17 @@ import { QueueEventBus } from '../events/QueueEventBus';
 import { ContextManager } from '@/core/context/ContextManager';
 import { TASK_WORKER_USER } from '@/constants/system';
 import { ConfigService } from '@/modules/system/services/ConfigService';
+import { errorMessage } from '@/core/base/errorInfo.js';
+import type { AuthenticatedUser } from '@/types/authenticated-user.js';
 
 /**
  * Task Worker for STARTER profile
  * Processes tasks from database queue using handlers
  * Runs every 10 seconds, processes up to 10 tasks per cycle
  */
+  // NOTE on `(task.data as any)?.task_id` below: task.data is a Json column, so it carries no
+  // properties until something declares what a task's payload holds. The log lines want the original
+  // queue id if it happens to be in there, and settle for the row id otherwise.
 export class TaskWorker extends BaseService {
   private queueService: QueueService;
   private intervalId: NodeJS.Timeout | null = null;
@@ -141,7 +146,7 @@ export class TaskWorker extends BaseService {
             source: 'system',
             what: 'QUEUE:process',
             error: result.reason?.message || String(result.reason),
-            taskId: task.data?.task_id || task.id,
+            taskId: (task.data as any)?.task_id || task.id,
             taskType: task.taskType
           });
         }
@@ -151,7 +156,7 @@ export class TaskWorker extends BaseService {
       const failed = results.filter(r => r.status === 'rejected').length;
       this.logger.debug(`Processed ${tasks.length} tasks (${successful} success, ${failed} failed)`, { source: 'system' });
     } catch (error) {
-      this.logger.error('Error in processing loop', { source: 'system', error: error.message });
+      this.logger.error('Error in processing loop', { source: 'system', error: errorMessage(error) });
     } finally {
       this.isProcessing = false;
     }
@@ -188,7 +193,7 @@ export class TaskWorker extends BaseService {
       return filtered;
     } catch (error) {
       this.logger.error('[TaskWorker] Failed to fetch pending tasks', {
-        error: error.message
+        error: errorMessage(error)
       });
       return [];
     }
@@ -213,7 +218,7 @@ export class TaskWorker extends BaseService {
       });
 
       this.logger.info(`[TaskWorker] Processing task`, {
-        taskId: task.data?.task_id || task.id,
+        taskId: (task.data as any)?.task_id || task.id,
         taskType: task.type,
         taskName: task.name,
         attempt: task.attempts + 1
@@ -238,7 +243,9 @@ export class TaskWorker extends BaseService {
 
       // Determine which user context to use for task execution
       // Priority: task.data.userId (creator) > TASK_WORKER_USER (system)
-      let taskUser = TASK_WORKER_USER;
+      // Either the system user or the real one the task was queued for; both are the same kind
+      // of thing, and saying so is what lets the second one be assigned here at all.
+      let taskUser: AuthenticatedUser = TASK_WORKER_USER;
 
       if (task.data?.userId) {
         try {
@@ -259,7 +266,10 @@ export class TaskWorker extends BaseService {
             taskUser = {
               id: dbUser.id,
               email: dbUser.email,
-              roles: dbUser.userRoles.map(ur => ur.role.name),
+              // The join row can exist with no role behind it, so the names are filtered rather
+              // than assumed: a dangling row used to put `undefined` in the roles array, and an
+              // undefined in a role list is a permission question answered by accident.
+              roles: dbUser.userRoles.map(ur => ur.role?.name).filter((name): name is string => !!name),
               isTaskWorker: false,
               abilityRules: [] // Will be built by DSL based on roles
             };
@@ -268,7 +278,7 @@ export class TaskWorker extends BaseService {
               userId: taskUser.id,
               userEmail: taskUser.email,
               userRoles: taskUser.roles,
-              taskId: task.data?.task_id || task.id,
+              taskId: (task.data as any)?.task_id || task.id,
               taskType: task.type
             });
           } else {
@@ -278,7 +288,7 @@ export class TaskWorker extends BaseService {
           }
         } catch (error) {
           this.logger.error(`[TaskWorker] Failed to load user ${task.data.userId}, using TASK_WORKER_USER`, {
-            error: error.message,
+            error: errorMessage(error),
             taskId: task.id
           });
         }
@@ -319,7 +329,7 @@ export class TaskWorker extends BaseService {
           // Create new history record (for other jobs)
           await tx.dispatcherTaskHistory.create({
             data: {
-              taskId: task.data?.task_id || task.id,
+              taskId: (task.data as any)?.task_id || task.id,
               parentId: task.data?.task_id || null,
               taskName: task.name || 'Unknown Task',
               taskType: task.type || 'unknown',
@@ -387,14 +397,14 @@ export class TaskWorker extends BaseService {
               await notificationsService.send(task.data.manual_user_id, 'task_completed', {
                 title: 'Task Completed',
                 message: `Task "${task.name}" completed successfully`,
-                taskId: task.data?.task_id || task.id,
+                taskId: (task.data as any)?.task_id || task.id,
                 taskName: task.name,
                 taskType: task.type,
                 type: 'success'
               }, ['internal', 'realtime']);
               this.logger.info('[TaskWorker] Sent notification for manual task without parent', {
                 userId: task.data.manual_user_id,
-                taskId: task.data?.task_id || task.id,
+                taskId: (task.data as any)?.task_id || task.id,
                 taskType: task.type
               });
             }
@@ -414,7 +424,7 @@ export class TaskWorker extends BaseService {
       });
 
       this.logger.info(`[TaskWorker] Task completed successfully and removed from queue`, {
-        taskId: task.data?.task_id || task.id,
+        taskId: (task.data as any)?.task_id || task.id,
         taskType: task.type,
         duration: `${duration}ms`
       });
@@ -443,8 +453,8 @@ export class TaskWorker extends BaseService {
       const duration = Date.now() - startTime;
 
       this.logger.error(`[TaskWorker] Task execution failed`, {
-        error: error.message,
-        taskId: task.data?.task_id || task.id,
+        error: errorMessage(error),
+        taskId: (task.data as any)?.task_id || task.id,
         taskType: task.type,
         attempt: task.attempts + 1
       });
@@ -456,12 +466,12 @@ export class TaskWorker extends BaseService {
           where: { id: task.id },
           data: {
             status: 'pending',
-            error: error.message?.substring(0, 500) || 'Unknown error' // Truncate to DB column size
+            error: errorMessage(error).substring(0, 500) || 'Unknown error' // Truncate to DB column size
           }
         });
 
         this.logger.info(`[TaskWorker] Task will be retried`, {
-          taskId: task.data?.task_id || task.id,
+          taskId: (task.data as any)?.task_id || task.id,
           attempt: task.attempts + 1,
           maxAttempts: task.maxAttempts
         });
@@ -475,7 +485,7 @@ export class TaskWorker extends BaseService {
             const historyId = task.historyId || task.data?.historyId;
             this.logger.info(`[TaskWorker] Updating existing history record`, {
               historyId: historyId,
-              taskId: task.data?.task_id || task.id,
+              taskId: (task.data as any)?.task_id || task.id,
               taskType: task.type
             });
 
@@ -485,20 +495,20 @@ export class TaskWorker extends BaseService {
                 status: 'error',
                 finishedAt: new Date(),
                 duration: duration,
-                error: error.message?.substring(0, 255) || 'Unknown error',
-                metadata: { error: error.message } as any
+                error: errorMessage(error).substring(0, 255) || 'Unknown error',
+                metadata: { error: errorMessage(error) } as any
               }
             });
           } else {
             // Create new history record
             this.logger.info(`[TaskWorker] Creating new history record for failed task`, {
-              taskId: task.data?.task_id || task.id,
+              taskId: (task.data as any)?.task_id || task.id,
               taskType: task.type
             });
 
             await tx.dispatcherTaskHistory.create({
               data: {
-                taskId: task.data?.task_id || task.id,
+                taskId: (task.data as any)?.task_id || task.id,
                 parentId: task.data?.task_id || null,
                 taskName: task.name || 'Unknown Task',
                 taskType: task.type || 'unknown',
@@ -507,8 +517,8 @@ export class TaskWorker extends BaseService {
                 startedAt: new Date(Date.now() - duration),
                 finishedAt: new Date(),
                 duration: duration,
-                error: error.message?.substring(0, 255) || 'Unknown error',
-                metadata: { error: error.message } as any
+                error: errorMessage(error).substring(0, 255) || 'Unknown error',
+                metadata: { error: errorMessage(error) } as any
               }
             });
           }
@@ -521,7 +531,7 @@ export class TaskWorker extends BaseService {
                 runCount: { increment: 1 },
                 lastStatus: 'error',
                 lastRun: new Date(),
-                lastError: error.message?.substring(0, 255) || 'Unknown error'
+                lastError: errorMessage(error).substring(0, 255) || 'Unknown error'
               }
             });
 
@@ -537,11 +547,11 @@ export class TaskWorker extends BaseService {
                 if (notificationsService) {
                   await notificationsService.send(task.data.manual_user_id, 'task_failed', {
                     title: 'Task Failed',
-                    message: `Task "${parentTask.name}" failed after ${task.attempts + 1} attempts: ${error.message?.substring(0, 100)}`,
+                    message: `Task "${parentTask.name}" failed after ${task.attempts + 1} attempts: ${errorMessage(error).substring(0, 100)}`,
                     taskId: parentTask.id,
                     taskName: parentTask.name,
                     taskType: parentTask.type,
-                    error: error.message,
+                    error: errorMessage(error),
                     type: 'error'
                   }, ['internal', 'realtime']);
                 }
@@ -560,11 +570,11 @@ export class TaskWorker extends BaseService {
               if (notificationsService) {
                 await notificationsService.send(task.data.manual_user_id, 'task_failed', {
                   title: 'Task Failed',
-                  message: `Task "${task.name}" failed after ${task.attempts + 1} attempts: ${error.message?.substring(0, 100)}`,
-                  taskId: task.data?.task_id || task.id,
+                  message: `Task "${task.name}" failed after ${task.attempts + 1} attempts: ${errorMessage(error).substring(0, 100)}`,
+                  taskId: (task.data as any)?.task_id || task.id,
                   taskName: task.name,
                   taskType: task.type,
-                  error: error.message,
+                  error: errorMessage(error),
                   type: 'error'
                 }, ['internal', 'realtime']);
               }
@@ -584,7 +594,7 @@ export class TaskWorker extends BaseService {
         });
 
         this.logger.error(`Task failed and removed from queue after ${task.attempts + 1} attempts`, {
-          taskId: task.data?.task_id || task.id,
+          taskId: (task.data as any)?.task_id || task.id,
           taskType: task.type
         });
 
@@ -598,9 +608,9 @@ export class TaskWorker extends BaseService {
               status: 'error',
               finishedAt: new Date().toISOString(),
               queueKey: task.queue,
-              error: error.message?.substring(0, 255),
+              error: errorMessage(error).substring(0, 255),
               result: {
-                error: error.message
+                error: errorMessage(error)
               }
             }
           ], 1);
@@ -632,7 +642,7 @@ export class TaskWorker extends BaseService {
     try {
       await this.prisma.dispatcherTaskHistory.create({
         data: {
-          taskId: task.data?.task_id || task.id,
+          taskId: (task.data as any)?.task_id || task.id,
           status,
           startedAt: new Date(),
           duration,
@@ -645,7 +655,7 @@ export class TaskWorker extends BaseService {
       });
     } catch (error) {
       this.logger.error('Failed to save task history', {
-        error: error.message,
+        error: errorMessage(error),
         taskId: task.id
       });
     }
@@ -711,7 +721,7 @@ export class TaskWorker extends BaseService {
         this.logger.info(`[TaskWorker] Reset orphaned task to pending`, {
           source: 'system',
           what: 'QUEUE:recovery',
-          taskId: task.data?.task_id || task.id,
+          taskId: (task.data as any)?.task_id || task.id,
           taskType: task.type,
           taskName: task.name,
           attempts: task.attempts,
@@ -722,7 +732,7 @@ export class TaskWorker extends BaseService {
     } catch (error) {
       this.logger.error('[TaskWorker] Failed to recover orphaned tasks', {
         source: 'system',
-        error: error.message
+        error: errorMessage(error)
       });
     }
   }

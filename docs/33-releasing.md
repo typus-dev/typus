@@ -59,10 +59,11 @@ More than copying, and knowing this explains several details of the shipped prod
 | secret scan | a token, key or private key pattern appears outside examples and documentation |
 | forbidden files | an `.env`, a dump, a source map, `work-log/`, videos or a token file reached the snapshot |
 | required files | a compose file, the env example, a Dockerfile or the manifest is missing |
-| smoke, optional | `--smoke` starts the snapshot with Docker on free ports and waits for the health endpoint |
+| smoke | `--smoke` starts the snapshot with Docker on free ports and waits for the health endpoint |
+| routes, part of smoke | any route answers a stranger or an ordinary account without being listed as open in `tests/smoke/route-access.sh` |
 
-Run it with `--smoke` before a real release. It is the only check that proves the snapshot boots
-on a clean machine.
+`release.sh` always runs it with `--smoke`; do the same by hand. It is the only check that proves
+the snapshot boots on a clean machine and that no route is open by accident.
 
 ## Publishing
 

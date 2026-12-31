@@ -6,11 +6,11 @@ import { z } from 'zod';
 export const dslOperationSchema = z.object({
     body: z.object({
         model: z.string({
-            required_error: "Model name is required"
+            error: "Model name is required"
         }),
         module: z.string().optional(), // Module name is optional
         operation: z.enum(['create', 'read', 'update', 'delete', 'count'], {
-            required_error: "Operation must be one of: create, read, update, delete, count"
+            error: "Operation must be one of: create, read, update, delete, count"
         }),
         data: z.any().optional(),
         filter: z.any().optional(),

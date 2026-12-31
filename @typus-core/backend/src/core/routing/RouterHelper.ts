@@ -1,5 +1,6 @@
 import { ILogger } from '@/core/logger/ILogger.js';
 import { LoggerFactory } from '@/core/logger/LoggerFactory.js';
+import { errorInfo } from '@/core/base/errorInfo.js';
 
 export class RouterHelper {
     private logger: ILogger;
@@ -152,19 +153,24 @@ export class RouterHelper {
                     return res.status(200).json(standardResponse);
                 } catch (error) {
                     const processingTime = Date.now() - startTime;
+                    // Under strict a caught value is unknown, and this handler read four properties
+                    // off it unchecked. errorInfo keeps exactly what was written here by hand -
+                    // status or 500, code or INTERNAL_ERROR - and adds the case nobody had: a thrown
+                    // thing that is not an Error at all.
+                    const failure = errorInfo(error);
                     
                     // Log the error
                     logger.error(`⬅️ [RouterHelper] Error handling ${method} ${route}`, {
-                        error: error.message,
-                        stack: error.stack,
+                        error: failure.message,
+                        stack: failure.stack,
                         processingTime,
                         userId: req.user?.id,
                         controller: controllerInstance.constructor.name
                     });
                     
                     // Check error type
-                    const status = error.status || 500;
-                    const code = error.code || 'INTERNAL_ERROR';
+                    const status = failure.status;
+                    const code = failure.code;
                     
                     logger.debug(`⬅️ [RouterHelper] Sending error response`, {
                         controller: controllerInstance.constructor.name,
@@ -177,7 +183,7 @@ export class RouterHelper {
                     return res.status(status).json({
                         success: false,
                         error: {
-                            message: error.message || 'Internal server error',
+                            message: failure.message,
                             code
                         }
                     });

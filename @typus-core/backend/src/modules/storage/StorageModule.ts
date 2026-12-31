@@ -32,8 +32,9 @@ export class StorageModule extends BaseModule<StorageController, FileSystemServi
     protected initializeRoutes(): void {
         this.logger.info(`[${this.moduleName}] routes initializing...`);
 
-        // File upload with metadata (authOptional for public uploads with userId in body)
-        this.router.post('/upload', [this.authOptional(), this.controller.uploadMiddleware],
+        // File upload with metadata. The controller refuses a caller without an account anyway;
+        // asking first keeps a stranger's file from being read into memory.
+        this.router.post('/upload', [this.auth(), this.controller.uploadMiddleware],
             this.controller.uploadFileWithMetadata.bind(this.controller));
 
         // Get user files with filters
@@ -51,7 +52,7 @@ export class StorageModule extends BaseModule<StorageController, FileSystemServi
             this.controller.deleteStorageFile.bind(this.controller));
 
         // Get files by contextId (for session isolation, no auth required for PUBLIC files)
-        this.router.get('/by-context/:contextId', [],
+        this.router.get('/by-context/:contextId', [this.publicRoute()],
             this.controller.getFilesByContext.bind(this.controller));
 
         // File access routes (order matters - specific before generic)

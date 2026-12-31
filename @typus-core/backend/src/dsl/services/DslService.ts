@@ -3,7 +3,7 @@ import { DslOperationType, DslHookType, DslHookHandler, DslOperationResponse } f
 import { Ability, AbilityBuilder, subject } from '@casl/ability';
 import { registry } from '../registry-adapter';
 import { BaseService } from '@/core/base/BaseService.js';
-import { DslRelation } from '@typus-core/shared/dsl/types';
+import { DslRelation, DslModel, DslField, DslOwnership } from '@typus-core/shared/dsl/types';
 import { EventBus } from '@/events/EventBus.js';
 import { isAdmin } from '@/core/security/isAdmin.js';
 
@@ -94,7 +94,7 @@ export class DslService extends BaseService {
         let ownedWhere: any = null;
         if (model.ownership?.autoFilter) {
             if (operation === 'read' || operation === 'count') {
-                // #2895: count is a read that returns a number. Leaving it unscoped meant an ordinary
+                // Count is a read that returns a number. Leaving it unscoped meant an ordinary
                 // user's count on an owned model answered with EVERY user's rows - the total the scoped read
                 // exists to withhold. Only for a caller who has an identity; an anonymous count falls
                 // through to the CASL check below, which is what should be refusing it.
@@ -102,11 +102,11 @@ export class DslService extends BaseService {
                     filter = this.applyOwnershipFilter(model, filter, user, operation);
                 }
             } else if (operation === 'update' || operation === 'delete') {
-                const guard = await this.assertOwnedForWrite(model, modelName, operation, filter, data, user);
+                const guard = await this.assertOwnedForWrite(model.ownership, model, modelName, operation, filter, data, user);
                 if (guard.error) return { error: guard.error };
                 ownedWhere = guard.where || null;
             }
-            // #2895: WHOSE row this becomes is not an ordinary field. Ownership answered "may you write
+            // WHOSE row this becomes is not an ordinary field. Ownership answered "may you write
             // this row" and said nothing about the owner named in the PAYLOAD, so two things were open:
             // create could attribute a new row to anyone, and update could hand your own row to someone
             // else - a file row planted in a victim's library, marked PUBLIC, with their id on it. Not a
@@ -114,13 +114,13 @@ export class DslService extends BaseService {
             // the attacker out of it), but it moves quotas, storage accounting and whatever their
             // library UI trusts about the rows it lists.
             if (operation === 'create' || operation === 'update') {
-                const forged = this.assertOwnershipNotForged(model, data, user);
+                const forged = this.assertOwnershipNotForged(model.ownership, model, data, user);
                 if (forged) return forged;
             }
         }
 
         // 1.6. Anonymous reads on a public-scoped model only ever see public rows.
-        // WHY #2838: StorageFile.read grants anonymous (needed to serve public files by id via the
+        // WHY: StorageFile.read grants anonymous (needed to serve public files by id via the
         // /:fileId route), but DslPreAuthMiddleware nulls the user for anonymous-allowed ops and the
         // DSL grants an operation with no row condition - so an unauthenticated POST /api/dsl returned
         // every file's metadata, PRIVATE rows included. Scope anonymous reads to the public value.
@@ -137,6 +137,12 @@ export class DslService extends BaseService {
             return accessResult;
         }
 
+        // WHY: a masked secret can still be guessed letter by letter by asking which rows have a value that
+        // starts so or sorts after. Nothing of ours searches the settings by value.
+        if (modelName === 'SystemConfig' && (this.namesField(filter, 'value') || this.namesField(orderBy, 'value'))) {
+            return { error: { message: 'Settings cannot be searched by value', code: 'INVALID_INPUT' } };
+        }
+
         // 3. Apply "before" hooks with metadata (filter, operation, user)
         const processedData = await this.applyHooks(
             modelName,
@@ -150,7 +156,11 @@ export class DslService extends BaseService {
         );
 
         // 4. Handle relationships and prepare data
-        let manyToManyRelations = {};
+        // Record<string, any[]>, because that is what the consumer downstream declares it takes:
+        // each entry is the list of related ids for one relation. It was `{}`, which has no index
+        // signature at all, so both the writes here and the shape the consumer relies on went
+        // unchecked.
+        let manyToManyRelations: Record<string, any[]> = {};
         let preparedData = processedData || {};
         const updatedFields = preparedData ? Object.keys(preparedData) : [];
 
@@ -226,7 +236,7 @@ export class DslService extends BaseService {
         if (operation === 'create' || operation === 'update') {
             const allowedFields = model?.fields?.map(f => f.name) || [];
             const originalKeys = Object.keys(preparedData);
-            const filteredData = {};
+            const filteredData: Record<string, unknown> = {};
 
             for (const [key, value] of Object.entries(preparedData)) {
                 if (allowedFields.includes(key)) {
@@ -253,14 +263,14 @@ export class DslService extends BaseService {
 
             switch (operation) {
                 case 'create':
-                    result = await this.prisma[camelCaseModelName].create({
+                    result = await this.delegate(camelCaseModelName).create({
                         data: preparedData
                     });
                     break;
                 case 'read':
                     if (filter === undefined && data && typeof data === 'object' && (data.id !== undefined && data.id !== null)) {
                         // Handle findUnique by ID
-                        result = await this.prisma[camelCaseModelName].findUnique({
+                        result = await this.delegate(camelCaseModelName).findUnique({
                             where: { id: parseInt(data.id) },
                             include: this.buildIncludeObject(include, model)
                         });
@@ -271,13 +281,13 @@ export class DslService extends BaseService {
                         if (shouldIncludeCount) {
                             // Return data with count for pagination
                             const [data, total] = await Promise.all([
-                                this.prisma[camelCaseModelName].findMany({
+                                this.delegate(camelCaseModelName).findMany({
                                     where: filter,
                                     include: this.buildIncludeObject(include, model),
                                     orderBy: orderBy || { createdAt: 'desc' },
                                     ...paginationObject
                                 }),
-                                this.prisma[camelCaseModelName].count({ where: filter })
+                                this.delegate(camelCaseModelName).count({ where: filter })
                             ]);
 
                             result = {
@@ -292,7 +302,7 @@ export class DslService extends BaseService {
                             };
                         } else {
                             // Regular findMany without count
-                            result = await this.prisma[camelCaseModelName].findMany({
+                            result = await this.delegate(camelCaseModelName).findMany({
                                 where: filter,
                                 include: this.buildIncludeObject(include, model),
                                 orderBy: orderBy || { createdAt: 'desc' },
@@ -302,7 +312,7 @@ export class DslService extends BaseService {
                     }
                     break;
                 case 'count':
-                    result = await this.prisma[camelCaseModelName].count({
+                    result = await this.delegate(camelCaseModelName).count({
                         where: filter
                     });
                     break;
@@ -310,7 +320,7 @@ export class DslService extends BaseService {
                 case 'update':
                     // ownedWhere carries the caller's identifier AND the owner for a guarded model, so
                     // the row written is by construction the row that was authorised.
-                    result = await this.prisma[camelCaseModelName].update({
+                    result = await this.delegate(camelCaseModelName).update({
                         where: ownedWhere || filter,
                         data: preparedData
                     });
@@ -336,7 +346,7 @@ export class DslService extends BaseService {
                         return { error: { message: `Missing identifier for delete on ${modelName}`, code: 'INVALID_INPUT' } };
                     }
 
-                    result = await this.prisma[camelCaseModelName].delete({
+                    result = await this.delegate(camelCaseModelName).delete({
                         where: whereClauseForDelete
                     });
                     break;
@@ -384,7 +394,7 @@ export class DslService extends BaseService {
             if (Object.keys(includeObj).length > 0) {
                 const camelCaseModelName = modelName.charAt(0).toLowerCase() + modelName.slice(1);
                 try {
-                    result = await this.prisma[camelCaseModelName].findUnique({
+                    result = await this.delegate(camelCaseModelName).findUnique({
                         where: { id: result.id },
                         include: includeObj
                     });
@@ -416,7 +426,7 @@ export class DslService extends BaseService {
      * Fire-and-forget, non-blocking
      */
     private emitModelEvent(
-        model: any,
+        model: DslModel,
         operation: 'create' | 'read' | 'update' | 'delete' | 'count',
         record: any,
         user?: any
@@ -450,6 +460,13 @@ export class DslService extends BaseService {
         this.eventBus.emit(eventName, payload);
     }
 
+    /** Is this field named anywhere in a filter or an order, however deep? */
+    private namesField(part: any, field: string): boolean {
+        if (Array.isArray(part)) return part.some(p => this.namesField(p, field) || p === field);
+        if (!part || typeof part !== 'object') return false;
+        return Object.entries(part).some(([k, v]) => k === field || this.namesField(v, field));
+    }
+
     private hasJsonFilters(filter: any): boolean {
         return Object.values(filter).some(value =>
             value && typeof value === 'object' &&
@@ -473,7 +490,7 @@ export class DslService extends BaseService {
         return transformed;
     }
 
-    private buildManyToManyInclude(relationField: DslRelation, junctionModel: any): any {
+    private buildManyToManyInclude(relationField: DslRelation, junctionModel?: DslModel): any {
         const targetRelation = junctionModel?.relations?.find(rel =>
             rel.target === relationField.target && rel.type === 'belongsTo'
         );
@@ -496,7 +513,7 @@ export class DslService extends BaseService {
 
         if (targetRelation && firstItem[targetRelation.name]) {
             result[relation.name] = result[relation.name].map(
-                junctionRecord => junctionRecord[targetRelation.name]
+                (junctionRecord: any) => junctionRecord[targetRelation.name]
             );
         }
     }
@@ -514,7 +531,7 @@ export class DslService extends BaseService {
  * Prisma: { tags: { include: { tag: true } } }
  * SQL:    JOIN junction_table + JOIN tags
  */
-    private buildSimpleInclude(include?: string[], model?: any): object | undefined {
+    private buildSimpleInclude(include?: string[], model?: DslModel): object | undefined {
         if (!include?.length) return undefined;
 
         const includeObj: any = {};
@@ -551,7 +568,7 @@ export class DslService extends BaseService {
      * Prisma: { posts: { include: { author: true, tags: true } } }
      * SQL:    JOIN posts JOIN authors JOIN tags
      */
-    private buildIncludeObject(include?: string[], model?: any): object | undefined {
+    private buildIncludeObject(include?: string[], model?: DslModel): object | undefined {
         if (!include?.length) return undefined;
 
         const includeObj: any = {};
@@ -563,7 +580,7 @@ export class DslService extends BaseService {
             // Support nested paths like 'conversation.contact'
             const pathParts = relationPath.split('.');
             let currentInclude = includeObj;
-            let currentModel = model;
+            let currentModel: DslModel | undefined = model;
 
             for (let i = 0; i < pathParts.length; i++) {
                 const relationName = pathParts[i];
@@ -603,7 +620,7 @@ export class DslService extends BaseService {
         return Object.keys(includeObj).length > 0 ? includeObj : undefined;
     }
 
-    private transformPrismaResult(result: any, model?: any): any {
+    private transformPrismaResult(result: any, model?: DslModel): any {
         if (!result || !model?.relations) return result;
 
         model.relations.forEach(relation => {
@@ -684,13 +701,13 @@ export class DslService extends BaseService {
      * Validate model access permissions using CASL
      */
     private async validateModelAccess(
-        model: any,
+        model: DslModel,
         operation: 'create' | 'read' | 'update' | 'delete' | 'count',
         data?: any,
         filter?: any,
         user?: any
     ): Promise<{ error?: { message: string, code: string } }> {
-        // WHY this denies (#2897): a model with no `access` block used to mean "any authenticated user
+        // WHY this denies: a model with no `access` block used to mean "any authenticated user
         // may do anything to it". A missing declaration is an omission, not a grant, and it is a SILENT
         // one - nothing tells you a model shipped wide open, which is exactly how the payments models sat
         // readable for weeks. Deny instead, so a new model is unreachable until somebody writes down who
@@ -782,7 +799,7 @@ export class DslService extends BaseService {
      * Validate anonymous access with security restrictions
      */
     private validateAnonymousAccess(
-        model: any,
+        model: DslModel,
         operation: string,
         data?: any
     ): { error?: { message: string, code: string } } {
@@ -860,7 +877,7 @@ export class DslService extends BaseService {
     /**
      * Define CASL ability for a user
      */
-    private defineAbilityFor(user: any, model: any): Ability {
+    private defineAbilityFor(user: any, model: DslModel): Ability {
         const { can, cannot, build } = new AbilityBuilder(Ability);
 
         // Get user roles
@@ -949,7 +966,7 @@ export class DslService extends BaseService {
             case 'read': return 'read';
             case 'update': return 'update';
             case 'delete': return 'delete';
-            // #2895: count is NOT read. Collapsing them meant every model's `access.count` declaration
+            // Count is NOT read. Collapsing them meant every model's `access.count` declaration
             // was dead code - authorisation was decided by `access.read` instead - and all 50 models in
             // this codebase declare count, almost all of them ['admin']. StorageFile is the proof: it
             // declares count:['admin'] and any signed-in user still got exact totals, including the
@@ -990,7 +1007,7 @@ export class DslService extends BaseService {
         modelName: string,
         recordId: number,
         relations: Record<string, any[]>,
-        modelDef: any,
+        modelDef: DslModel,
         user?: any
     ): Promise<void> {
 
@@ -1004,7 +1021,7 @@ export class DslService extends BaseService {
         modelName: string,
         recordId: number,
         relations: Record<string, any[]>,
-        modelDef: any,
+        modelDef: DslModel,
         user?: any
     ): Promise<void> {
         for (const [relationName, relationData] of Object.entries(relations)) {
@@ -1024,7 +1041,7 @@ export class DslService extends BaseService {
 
             try {
                 // 1. Delete existing relations
-                await this.prisma[junctionTableName].deleteMany({
+                await this.delegate(junctionTableName).deleteMany({
                     where: { [sourceKey]: recordId }
                 });
 
@@ -1039,7 +1056,7 @@ export class DslService extends BaseService {
                         updatedAt: new Date()
                     }));
 
-                    await this.prisma[junctionTableName].createMany({
+                    await this.delegate(junctionTableName).createMany({
                         data: junctionRecords,
                         skipDuplicates: true
                     });
@@ -1064,12 +1081,34 @@ export class DslService extends BaseService {
      * the SAME answer - FORBIDDEN - whether the row belongs to someone else or does not exist, so
      * naming an id tells the caller nothing about what exists.
      */
+    /**
+     * The Prisma delegate for a model named at RUNTIME.
+     *
+     * Addressing models by name is what a DSL is; PrismaClient is a typed object and cannot be
+     * indexed by a string, so something has to give. The cast is made ONCE, here, with the reason
+     * attached, rather than twelve times in silence at the call sites - and it is the only place in
+     * this service where the type system is stepped around, which is worth being able to point at.
+     */
+    private delegate(modelName: string): any {
+        return (this.prisma as unknown as Record<string, any>)[modelName];
+    }
+
     private async assertOwnedForWrite(
-        model: any, modelName: string, operation: string, filter: any, data: any, user: any
+        ownership: DslOwnership,
+        model: DslModel, modelName: string, operation: string, filter: any, data: any, user: any
     ): Promise<{ error?: { message: string, code: string }, where?: any }> {
-        const ownership = model.ownership;
-        const allowedOps = ownership.operations || ['read', 'update', 'delete'];
-        if (!allowedOps.includes(operation)) return {};
+        // The model's `operations` list does NOT get a vote here, and that is the point.
+        // It used to: a model declaring ownership but listing only ['read'] took an early return
+        // and got no owner check on update or delete at all, while its file still read as
+        // protected because the word ownership was in it. That is the same mistake from the other side -
+        // there the ENGINE filtered only reads while the models enrolled writes, here the MODEL
+        // enrols only reads while the engine would have guarded them - and this version of the
+        // trap sat where a MODEL AUTHOR meets it, one copied block or one typo away. Shipped
+        // proof it is reachable: plugins/feedback declares operations: ['read'] and keeps its
+        // writes admin-only precisely because the guard did not fire.
+        // So: autoFilter means the row belongs to someone, therefore update and delete are
+        // checked, always. `operations` governs read and count only, in applyOwnershipFilter,
+        // where StorageFile's deliberate exclusion of 'read' still has to work.
 
         const callerIsAdmin = isAdmin(user);
         if (ownership.adminBypass !== false && callerIsAdmin) return {};
@@ -1101,7 +1140,7 @@ export class DslService extends BaseService {
         const ownedWhere = { ...resolved.where, [ownership.field]: user.id };
         const camelCaseModelName = modelName.charAt(0).toLowerCase() + modelName.slice(1);
         let probeFailed = false;
-        const owned = await this.prisma[camelCaseModelName].findFirst({
+        const owned = await this.delegate(camelCaseModelName).findFirst({
             where: ownedWhere,
             select: { [ownership.field]: true },
         }).catch((e: any) => {
@@ -1130,7 +1169,7 @@ export class DslService extends BaseService {
     }
 
     /**
-     * A non-admin may only ever name THEMSELVES as the owner (#2895).
+     * A non-admin may only ever name THEMSELVES as the owner.
      *
      * Refused rather than silently rewritten, following what /api/users already does with privileged
      * fields: a request that asks for something it may not have should be told so, not quietly served
@@ -1139,14 +1178,15 @@ export class DslService extends BaseService {
      * ordinary fields do not have to know this rule exists.
      */
     private assertOwnershipNotForged(
-        model: any, data: any, user: any
+        ownership: DslOwnership,
+        model: DslModel, data: any, user: any
     ): { error: { message: string, code: string } } | null {
-        const field = model.ownership?.field;
+        const field = ownership.field;
         if (!field || !data || typeof data !== 'object') return null;
         if (!(field in data) || data[field] === undefined) return null;   // not naming an owner at all
 
         const callerIsAdmin = isAdmin(user);
-        if (model.ownership.adminBypass !== false && callerIsAdmin) return null;
+        if (ownership.adminBypass !== false && callerIsAdmin) return null;
 
         if (!user || !user.id) {
             return { error: { message: 'Authentication required', code: 'UNAUTHORIZED' } };
@@ -1173,7 +1213,7 @@ export class DslService extends BaseService {
      * coercion, and a guard that inspects a different row than the write is no guard at all.
      */
     private resolveWriteWhere(
-        model: any, modelName: string, operation: string, filter: any, data: any
+        model: DslModel, modelName: string, operation: string, filter: any, data: any
     ): { where?: any, error?: { message: string, code: string } } {
         const idField = model.fields?.find((f: any) => f.primaryKey);
         // The bare envelope, NOT { error: ... }: callers wrap it themselves. Nesting it twice hides the
@@ -1220,7 +1260,7 @@ export class DslService extends BaseService {
     /**
      * Apply ownership filter to ensure users only see their own resources
      */
-    private applyOwnershipFilter(model: any, filter: any, user: any, operation: string): any {
+    private applyOwnershipFilter(model: DslModel, filter: any, user: any, operation: string): any {
         const ownership = model.ownership;
 
         if (!ownership || !ownership.autoFilter) {
@@ -1229,19 +1269,19 @@ export class DslService extends BaseService {
 
         // Check if operation is in allowed operations.
         //
-        // count is ALWAYS scoped on a model that declares ownership at all (#2895), whether or not the
+        // count is ALWAYS scoped on a model that declares ownership at all, whether or not the
         // model enrolled 'read'. The first attempt at this mapped count onto 'read' and so inherited
         // read's enrolment - which left StorageFile leaking, because it deliberately excludes 'read'
         // (its read is guarded in the service layer instead). A model that has an owner per row has no
         // reading of "you may count rows that are not yours", so this does not wait to be opted into.
-        const allowedOps = ownership.operations || ['read', 'update', 'delete'];
+        const allowedOps: string[] = ownership.operations || ['read', 'update', 'delete'];
         if (operation !== 'count' && !allowedOps.includes(operation)) {
             return filter;
         }
 
         // Admin bypass check.
         // WHY isAdmin() and not user.role: AuthMiddleware puts a roles ARRAY on the request user and no
-        // singular `role`, so this branch never fired and adminBypass did nothing on any model (#4167).
+        // singular `role`, so this branch never fired and adminBypass did nothing on any model.
         if (ownership.adminBypass !== false && isAdmin(user)) {
             this.logger.debug('[DslService.applyOwnershipFilter] Admin bypass enabled', {
                 model: model.name,

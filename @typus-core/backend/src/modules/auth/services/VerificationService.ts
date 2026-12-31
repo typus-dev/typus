@@ -29,6 +29,48 @@ export class VerificationService extends BaseService {
     }
 
     /**
+     * The one account a request names.
+     * WHY: the two names used to be taken on trust, each for its own half of the work. A request with
+     * a stranger's userId and one's own email got the link to the stranger's account by mail, and a request
+     * with a userId alone was checked against the first code in the table, whoever it belonged to.
+     */
+    private async accountOf({ userId, email }: { userId?: unknown; email?: unknown }): Promise<any> {
+        if (!userId && !email) throw new BadRequestError('Either userId or email is required');
+        if (email && typeof email !== 'string') throw new BadRequestError('Invalid email');
+        if (userId && !Number.isInteger(Number(userId))) throw new BadRequestError('Invalid userId');
+
+        const user = await this.prisma.authUser.findUnique({
+            where: email ? { email: email as string } : { id: Number(userId) }
+        });
+        if (!user) throw new NotFoundError('User not found');
+        if (email && userId && user.id !== Number(userId)) throw new BadRequestError('The email and the user do not match');
+        return user;
+    }
+
+    /**
+     * A letter somebody without a session asks for: the caller learns nothing about the address.
+     * WHY: anybody could go through addresses at /password/reset-request; "User not
+     * found" against "sent" told which of them have an account. So nobody waits for this work (the time
+     * would tell the same), and the reason stays in the log.
+     * One reset letter in ten minutes for an account: the link of the first one still works.
+     */
+    sendToStranger(options: Parameters<VerificationService['generateVerification']>[0]): void {
+        const work = async () => {
+            const user = await this.accountOf(options);
+            if (user.isDeleted) return this.logger.info('[VerificationService] No letter: the account is switched off', { userId: user.id });
+            if (options.type === 'password-reset') {
+                const last = await this.prisma.authPasswordReset.findFirst({ where: { userId: user.id } });
+                const now = Date.now();
+                if (last && last.expiresAt.getTime() > now && last.updatedAt.getTime() > now - 10 * 60 * 1000) {
+                    return this.logger.info('[VerificationService] No letter: one was sent less than ten minutes ago', { userId: user.id });
+                }
+            }
+            await this.generateVerification(options);
+        };
+        work().catch((e: any) => this.logger.warn('[VerificationService] No letter', { reason: e?.message }));
+    }
+
+    /**
      * Generate verification code or token
      */
     async generateVerification(options: {
@@ -38,37 +80,12 @@ export class VerificationService extends BaseService {
         channel: VerificationChannel;
         method: VerificationMethod;
         twoFactorMethod?: string;
-    }): Promise<{token?: string, code?: string, message: string}> {
+    // code may be null on purpose: the EMAIL branch sends the code and deliberately does not
+    // hand it back, which is the difference between emailing a code and answering with one.
+    }): Promise<{token?: string, code?: string | null, message: string}> {
         this.logger.debug('[VerificationService] Generating verification', options);
         
-        if (!options.userId && !options.email) {
-            throw new BadRequestError('Either userId or email is required');
-        }
-
-        let userId = options.userId;
-        let email = options.email;
-        
-        if (!userId && email) {
-            const user = await this.prisma.authUser.findUnique({
-                where: { email }
-            });
-            
-            if (!user) {
-                throw new NotFoundError('User not found');
-            }
-            
-            userId = user.id;
-        } else if (userId && !email) {
-            const user = await this.prisma.authUser.findUnique({
-                where: { id: userId }
-            });
-            
-            if (!user) {
-                throw new NotFoundError('User not found');
-            }
-            
-            email = user.email;
-        }
+        const { id: userId, email } = await this.accountOf(options);
 
         if (options.method === 'code') {
             return await this.generateVerificationCode({
@@ -128,7 +145,9 @@ export class VerificationService extends BaseService {
         type: VerificationType;
         channel: VerificationChannel;
         twoFactorMethod?: string;
-    }): Promise<{code: string, message: string}> {
+    // `code: string | null`: the EMAIL branch sends the code itself and deliberately does not
+    // return it, which is the whole point of emailing it rather than answering with it.
+    }): Promise<{code: string | null, message: string}> {
         this.logger.debug('[VerificationService] Generating verification code', { 
             userId: options.userId,
             type: options.type,
@@ -334,38 +353,28 @@ export class VerificationService extends BaseService {
             return {
                 success: true,
                 user: result.userData,
-                token: result.accessToken
+                token: result.accessToken ?? undefined
             };
         }
         
-        if (!options.email && !options.userId) {
-            throw new BadRequestError('Either email or userId is required');
-        }
-        
-        const verificationCode = await this.prisma.authVerificationCode.findFirst({
-            where: { email: options.email }
+        // One answer for no account, no code, a wrong one and an old one: this door is open to strangers
+        const refused = () => new BadRequestError('Invalid or expired verification code');
+        const user = await this.accountOf(options).catch(() => { throw refused(); });
+
+        const verificationCode = await this.prisma.authVerificationCode.findUnique({
+            where: { email: user.email }
         });
         
         if (!verificationCode) {
-            throw new BadRequestError('Verification code not found');
+            throw refused();
         }
         
         if (verificationCode.code !== options.code) {
-            throw new BadRequestError('Invalid verification code');
+            throw refused();
         }
         
         if (verificationCode.expiresAt < new Date()) {
-            throw new BadRequestError('Verification code expired');
-        }
-        
-        const user = await this.prisma.authUser.findUnique({
-            where: options.email 
-                ? { email: options.email } 
-                : { id: options.userId }
-        });
-        
-        if (!user) {
-            throw new NotFoundError('User not found');
+            throw refused();
         }
         
         switch (options.type) {
@@ -395,7 +404,7 @@ export class VerificationService extends BaseService {
         
         // WHY: `user` is the raw prisma row - returning it published the bcrypt password hash to
         // anyone completing a verification code or link. Same whitelist as every other auth response.
-        return { success: true, user: this.authHelperService.sanitizeUser(user) };
+        return { success: true, user: await this.authHelperService.sanitizeUser(user) };
     }
 
     /**
@@ -458,7 +467,9 @@ export class VerificationService extends BaseService {
             case 'registration':
             case 'email-change':
                 await this.prisma.authUser.update({
-                    where: { id: user.id },
+                    // user is looked up and the branch above returns when it is missing; the compiler cannot
+                    // see that across the switch, and inventing a second lookup to prove it would be worse.
+                    where: { id: user!.id },
                     data: { isEmailVerified: true }
                 });
                 
@@ -474,7 +485,7 @@ export class VerificationService extends BaseService {
         
         // WHY: `user` is the raw prisma row - returning it published the bcrypt password hash to
         // anyone completing a verification code or link. Same whitelist as every other auth response.
-        return { success: true, user: this.authHelperService.sanitizeUser(user) };
+        return { success: true, user: await this.authHelperService.sanitizeUser(user) };
     }
 
     /**

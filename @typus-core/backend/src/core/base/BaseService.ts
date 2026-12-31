@@ -2,6 +2,7 @@ import { Context } from '@/core/context/Context.js';
 import { ContextManager } from '@/core/context/ContextManager.js';
 import { BaseError } from './BaseError.js';
 import { CoreBase } from './CoreBase.js';
+import type { PrismaClient } from '@prisma/client';
 
 // Service result interface
 export interface ServiceResult<T> {
@@ -30,7 +31,11 @@ const EXCLUDED_METHODS = [
 ];
 
 export abstract class BaseService extends CoreBase {
-  protected prisma: any;
+  // WAS `any`, and it is the same story as RegistryAdapter.getModel: globals.d.ts has always
+  // declared `var prisma: PrismaClient`, and this line threw that away for every service in the
+  // engine. Every this.prisma.<model> call, every callback over a query result and every $transaction
+  // was unchecked because of one word here.
+  protected prisma: PrismaClient;
 
   constructor() {
     super();
@@ -38,8 +43,9 @@ export abstract class BaseService extends CoreBase {
     
     // Create proxy to automatically wrap service methods
     return new Proxy(this, {
-      get: (target, prop) => {
-        const value = target[prop];
+      get: (target, prop, receiver) => {
+        // See BaseController: same proxy, same reason.
+        const value: unknown = Reflect.get(target, prop, receiver);
         const propName = String(prop);
         
         // Only wrap if it's a function and not an excluded method
@@ -61,7 +67,7 @@ export abstract class BaseService extends CoreBase {
               this.logger.error(`[${this.className}] Error in ${propName}:`, { 
                 error: error instanceof Error ? error.message : String(error),
                 stack: error instanceof Error ? error.stack : undefined,
-                args: args
+                // The arguments stay out of the log: for a sign-in they are the password.
               });
               
               // Return structured error

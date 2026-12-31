@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { BaseService } from '../../../core/base/BaseService.js';
 import { Service } from '../../../core/decorators/component.js';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../../../core/base/BaseError.js';
+import { errorMessage } from '@/core/base/errorInfo.js';
 
 
 @Service()
@@ -137,7 +138,7 @@ export class TokenService extends BaseService {
                 return { valid: false };
             }
         } catch (error) {
-            this.logger.warn('[TokenService] Token verification failed', { error: error.message });
+            this.logger.warn('[TokenService] Token verification failed', { error: errorMessage(error) });
             return { valid: false };
         }
     }
@@ -150,11 +151,9 @@ export class TokenService extends BaseService {
     async refreshToken(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
         this.logger.debug('[TokenService] Processing token refresh request');
 
-        // Log incoming refresh token
-        this.logger.info('[TokenService] Incoming refresh token:', { refreshToken });
-
-        // Check if refresh token is provided
-        if (!refreshToken) {
+        // WHY: an object here is a Prisma condition. { contains: '' } matched the first session in the
+        // table and answered with fresh tokens for its owner. The token itself never goes to the log.
+        if (!refreshToken || typeof refreshToken !== 'string') {
             this.logger.warn('[TokenService] Token refresh failed - Refresh token not provided');
             throw new BadRequestError('Refresh token is required');
         }
@@ -165,12 +164,9 @@ export class TokenService extends BaseService {
             where: { token: refreshToken }
         });
 
-        // Log token record from DB
-        this.logger.info('[TokenService] DB token record:', { tokenRecord });
-
         if (!tokenRecord) {
             this.logger.warn('[TokenService] Token refresh failed - Invalid refresh token');
-            this.logger.error('[TokenService] Invalid refresh token: not found in DB', { refreshToken });
+            this.logger.error('[TokenService] Invalid refresh token: not found in DB');
             throw new UnauthorizedError('Invalid refresh token');
         }
 
@@ -184,7 +180,7 @@ export class TokenService extends BaseService {
             });
 
             this.logger.warn('[TokenService] Token refresh failed - Refresh token expired', { userId: tokenRecord.userId });
-            this.logger.error('[TokenService] Invalid refresh token: expired', { refreshToken, expiresAt: tokenRecord.expiresAt });
+            this.logger.error('[TokenService] Invalid refresh token: expired', { userId: tokenRecord.userId, expiresAt: tokenRecord.expiresAt });
             throw new UnauthorizedError('Refresh token has expired');
         }
 
@@ -200,7 +196,7 @@ export class TokenService extends BaseService {
 
         if (!user) {
             this.logger.warn('[TokenService] Token refresh failed - User not found', { userId: tokenRecord.userId });
-            this.logger.error('[TokenService] Invalid refresh token: user not found', { refreshToken, userId: tokenRecord.userId });
+            this.logger.error('[TokenService] Invalid refresh token: user not found', { userId: tokenRecord.userId });
             throw new NotFoundError('User not found');
         }
 

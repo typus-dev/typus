@@ -9,6 +9,7 @@ import { ProfileManagementService } from './ProfileManagementService.js';
 import { AuthHelperService } from './AuthHelperService.js';
 import { AuthMethodService } from './AuthMethodService.js';
 import { TWO_FACTOR_METHODS } from '../constants.js'; // Import TWO_FACTOR_METHODS
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 @injectable()
 export class AuthService extends BaseService {
@@ -263,8 +264,8 @@ export class AuthService extends BaseService {
             return transformedHistory;
         } catch (error) {
             this.logger.error('[AuthService] Failed to get login history', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }

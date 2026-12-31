@@ -447,20 +447,12 @@ const testTelegram = async () => {
   try {
     logger.debug('[SystemSettings] Testing Telegram connection')
 
-    const response = await fetch('/api/system/test-telegram', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include'
-    })
+    const { data, error } = await useApi('/system/test-telegram').post({})
 
-    const data = await response.json()
-
-    if (response.ok && data.success) {
-      successMessage(data.message || 'Telegram test successful!')
+    if (error) {
+      errorMessage(error.message || 'Telegram test failed')
     } else {
-      errorMessage(data.message || data.error || 'Telegram test failed')
+      successMessage(data?.message || 'Telegram test successful!')
     }
   } catch (error) {
     logger.error('[SystemSettings] Telegram test error:', error)
@@ -493,24 +485,15 @@ const testEmail = async () => {
       config: emailConfig
     })
 
-    const response = await fetch('/api/system/test-email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        recipient: pageData.testEmailRecipient,
-        config: emailConfig
-      })
+    const { data, error } = await useApi('/system/test-email').post({
+      recipient: pageData.testEmailRecipient,
+      config: emailConfig
     })
 
-    const data = await response.json()
-
-    if (response.ok && data.success) {
-      successMessage(data.message || `Test email sent to ${pageData.testEmailRecipient}!`)
+    if (error) {
+      errorMessage(error.message || 'Email test failed')
     } else {
-      errorMessage(data.message || data.error?.message || 'Email test failed')
+      successMessage(data?.message || `Test email sent to ${pageData.testEmailRecipient}!`)
     }
   } catch (error) {
     logger.error('[SystemSettings] Email test error:', error)

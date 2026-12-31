@@ -8,6 +8,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { inject } from 'tsyringe';
 import { ConfigService } from '@/modules/system/services/ConfigService';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
 
 const execAsync = promisify(exec);
 
@@ -90,7 +91,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
           throw new Error('Unsupported database provider (only MySQL and SQLite supported)');
         }
       } catch (error) {
-        throw new Error(`Failed to auto-detect database: ${error.message}`);
+        throw new Error(`Failed to auto-detect database: ${errorMessage(error)}`);
       }
     }
 
@@ -182,12 +183,12 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
         } catch (error) {
           this.logger.error('[DatabaseBackupHandler] Database backup failed', {
             database,
-            error: error.message
+            error: errorMessage(error)
           });
           results.push({
             database,
             status: 'error',
-            error: error.message
+            error: errorMessage(error)
           });
         }
       }
@@ -202,7 +203,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
           await this.applyRetention(backupDir, payload.retention);
         } catch (error) {
           this.logger.error('[DatabaseBackupHandler] Retention policy failed', {
-            error: error.message
+            error: errorMessage(error)
           });
         }
       }
@@ -230,7 +231,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
       };
     } catch (error) {
       this.logger.error('[DatabaseBackupHandler] Backup execution failed', {
-        error: error.message
+        error: errorMessage(error)
       });
       throw error;
     }
@@ -347,7 +348,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
       };
     } catch (error) {
       throw new Error(
-        `Failed to backup database ${database}: ${this.maskPassword(error.message)}`
+        `Failed to backup database ${database}: ${this.maskPassword(errorMessage(error))}`
       );
     }
   }
@@ -394,7 +395,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
         checksum
       };
     } catch (error) {
-      return { valid: false, error: error.message };
+      return { valid: false, error: errorMessage(error) };
     }
   }
 
@@ -437,7 +438,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
       backupFiles.sort((a, b) => a.stat.mtime.getTime() - b.stat.mtime.getTime());
 
       const now = new Date();
-      const filesToDelete = [];
+      const filesToDelete: typeof backupFiles = [];
 
       // Apply days retention
       if (retention.days) {
@@ -473,7 +474,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
       });
     } catch (error) {
       this.logger.error('[DatabaseBackupHandler] Failed to apply retention policy', {
-        error: error.message
+        error: errorMessage(error)
       });
       // Don't throw - retention failure should not fail the backup task
     }
@@ -487,7 +488,7 @@ export class DatabaseBackupHandler extends BaseTaskHandler {
     try {
       await fs.access(dirPath);
     } catch (error) {
-      if (error.code === 'ENOENT') {
+      if (errorInfo(error).code === 'ENOENT') {
         await fs.mkdir(dirPath, { recursive: true });
         this.logger.info('[DatabaseBackupHandler] Created backup directory', {
           path: dirPath

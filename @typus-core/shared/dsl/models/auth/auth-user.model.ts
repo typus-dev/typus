@@ -289,7 +289,7 @@ export const AuthUserModel: DslModel = {
   // A user still edits their own profile, through PUT /api/users/:id - the one route that can express
   // "my own row": it checks self-or-admin and refuses the privileged fields.
   access: {
-    create: ['admin', 'public'],
+    create: ['admin'],
     read: ['admin'],
     update: ['admin'],
     delete: ['admin'],

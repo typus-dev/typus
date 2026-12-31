@@ -7,16 +7,14 @@ import { inject } from 'tsyringe';
 import { Controller } from '../../../core/decorators/component.js';
 import multer from 'multer';
 import { BadRequestError, UnauthorizedError } from '../../../core/base/BaseError.js';
+import { errorInfo, errorMessage } from '@/core/base/errorInfo.js';
+import type { AuthenticatedUser } from '@/types/authenticated-user.js';
+import { requireUser } from '@/core/security/requireUser.js';
 
-declare global {
-    namespace Express {
-        interface User {
-            id: number;
-            email: string;
-            role?: string;
-        }
-    }
-}
+// The Express.User shape used to be declared here, with a singular `role`. It is in
+// src/types/express.d.ts now: one description of who a request belongs to, and no `role` - the
+// middleware attaches an array, and this declaration was what kept the wrong spelling compiling
+// everywhere outside the strict island.
 
 @Controller({ path: 'storage' })
 export class StorageController extends BaseController {
@@ -82,7 +80,9 @@ export class StorageController extends BaseController {
             }
 
             // Prepare effective user object
-            let effectiveUser = req.user;
+            // Either the caller, or - for the task worker only, see below - the caller with the owner
+            // swapped. Both are the same kind of thing, which is what lets the second be assigned here.
+            let effectiveUser: AuthenticatedUser | undefined = req.user;
 
         // Allow userId from formData for TaskWorker ONLY.
         // WHY: this used to also accept it when there was NO authenticated user ("public upload"), which
@@ -94,11 +94,13 @@ export class StorageController extends BaseController {
         if (req.body.userId) {
             const formUserId = parseInt(req.body.userId, 10);
             if (!isNaN(formUserId) && formUserId > 0) {
-                if ((req.user as any)?.isTaskWorker) {
+                // Inside this branch req.user is the task worker, so it is present; requireUser
+                // says that rather than leaving the spread to assume it, and isTaskWorker no longer
+                // has to be re-read through a cast to be carried across.
+                if (req.user?.isTaskWorker) {
                     effectiveUser = {
-                        ...req.user,
-                        id: formUserId,
-                        isTaskWorker: (req.user as any)?.isTaskWorker || false
+                        ...requireUser(req),
+                        id: formUserId
                     };
                     this.logger.debug('[StorageController] Using userId from form data', {
                         originalUserId: req.user?.id,
@@ -179,8 +181,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] File upload with metadata failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -211,8 +213,8 @@ export class StorageController extends BaseController {
             return undefined;
         } catch (error) {
             this.logger.error('[StorageController] Storage file request failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 fileId: req.params.fileId
             });
 
@@ -258,8 +260,8 @@ export class StorageController extends BaseController {
             return undefined;
         } catch (error) {
             this.logger.error('[StorageController] Storage file with filename request failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 fileId: req.params.fileId
             });
 
@@ -296,7 +298,8 @@ export class StorageController extends BaseController {
 
             // Remove undefined values
             Object.keys(filters).forEach(key =>
-                filters[key] === undefined && delete filters[key]
+                // filters is a declared object, so indexing it by a runtime key needs saying out loud.
+                (filters as Record<string, unknown>)[key] === undefined && delete (filters as Record<string, unknown>)[key]
             );
 
             // Pagination parameters
@@ -331,8 +334,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] Get user storage files failed', {
-                error: error.message,
-                stack: error.stack
+                error: errorMessage(error),
+                stack: errorInfo(error).stack
             });
             throw error;
         }
@@ -365,8 +368,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] Update storage file metadata failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 fileId: req.params.fileId
             });
             throw error;
@@ -399,8 +402,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] Delete storage file failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 fileId: req.params.fileId
             });
             throw error;
@@ -433,8 +436,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] Generate public URL failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 fileId: req.params.fileId
             });
             throw error;
@@ -479,8 +482,8 @@ export class StorageController extends BaseController {
             };
         } catch (error) {
             this.logger.error('[StorageController] Get files by context failed', {
-                error: error.message,
-                stack: error.stack,
+                error: errorMessage(error),
+                stack: errorInfo(error).stack,
                 contextId: req.params.contextId
             });
             throw error;

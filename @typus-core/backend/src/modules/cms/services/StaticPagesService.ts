@@ -55,6 +55,9 @@ export interface CreateRedirectParams {
 }
 
 @Service()
+  // NOTE: route.meta is a Json column, so it is one of Prisma's Json members rather than the
+  // shape this file works with. The two-step cast below is the honest spelling of "nothing has
+  // checked this; we are trusting whoever wrote the row".
 export class StaticPagesService extends BaseService {
   private readonly staticBasePath: string;
 
@@ -216,7 +219,7 @@ export class StaticPagesService extends BaseService {
       throw new NotFoundError(`Route ${normalizedPath} not found`);
     }
 
-    const meta = route.meta as StaticPageMeta;
+    const meta = route.meta as unknown as StaticPageMeta;
 
     // Only delete upload sources
     if (meta?.source !== SOURCE_TYPES.UPLOAD) {
@@ -298,7 +301,7 @@ export class StaticPagesService extends BaseService {
     const routes = await this.dynamicRouterService.getRoutes();
 
     return routes.filter(route => {
-      const meta = route.meta as StaticPageMeta;
+      const meta = route.meta as unknown as StaticPageMeta;
       return meta?.source === SOURCE_TYPES.UPLOAD;
     });
   }
@@ -309,7 +312,7 @@ export class StaticPagesService extends BaseService {
   async isStaticUpload(routePath: string): Promise<boolean> {
     try {
       const route = await this.dynamicRouterService.resolveRoute(routePath);
-      const meta = route?.meta as StaticPageMeta;
+      const meta = route?.meta as unknown as StaticPageMeta;
       return meta?.source === SOURCE_TYPES.UPLOAD;
     } catch {
       return false;

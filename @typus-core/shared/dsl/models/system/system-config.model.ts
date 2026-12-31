@@ -1,30 +1,11 @@
 import { DslModel } from '../../types.js';
 import { registry } from '../../registry.js';
-
-/**
- * Patterns that identify secret keys (case-insensitive)
- */
-const SECRET_KEY_PATTERNS = [
-  /password$/i,
-  /secret$/i,
-  /api[_\-.]?key$/i,
-  /token$/i,
-  /access[_\-.]?key$/i,
-  /private[_\-.]?key$/i,
-  /credentials?$/i
-];
+import { isSecretKey } from '../../../security/secretKeys.js';
 
 /**
  * Placeholder for masked secret values
  */
 const MASKED_VALUE = '••••••••';
-
-/**
- * Check if a config key represents a secret
- */
-function isSecretKey(key: string): boolean {
-  return SECRET_KEY_PATTERNS.some(pattern => pattern.test(key));
-}
 
 /**
  * Mask a secret value, showing only first and last 4 chars if long enough

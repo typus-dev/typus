@@ -1,8 +1,7 @@
 {
-  "version": "1.1.122",
-  "build_number": 2079,
-  "build_date": "2026-09-05",
-  "release_id": "v1.1.122-2079",
-  "project_name": "typus-lite",
-  "seed_applied": false
+  "version": "1.1.123",
+  "build_number": 2080,
+  "build_date": "2026-12-30",
+  "release_id": "v1.1.123-2080",
+  "project_name": "typus-lite"
 }
